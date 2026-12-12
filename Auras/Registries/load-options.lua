@@ -11,10 +11,11 @@ local loadOptions = {}
 --- What decides whether an aura loads. Everything enabled must pass, so "In
 --- combat: Yes" and "Weapon style: Melee" load it only in combat with a
 --- melee weapon; nothing enabled means always loaded. A group that isn't
---- loaded takes everything in it with it.
+--- loaded takes everything in it with it. Only these fixed options decide,
+--- with no checks of data sources: the plugin guidelines rule out
+--- automating showing and hiding that far.
 ---@class AuraLoad
 ---@field options table<string, LoadSetting>? OPTIONS id to its setting.
----@field checks Check[]? All must pass. One with a data type but no source picked yet is skipped, so adding a check doesn't unload the aura.
 
 --- A fixed option's setting. An unticked option keeps its value, so ticking
 --- it again brings it back.
@@ -236,6 +237,15 @@ function loadOptions.Upgrade(load)
     end
 end
 
+--- Drops the custom `checks` an older save's or export's load can hold,
+--- which nothing tests.
+---@param load AuraLoad? Changed in place.
+function loadOptions.DropRetired(load)
+    if type(load) == "table" then
+        load.checks = nil
+    end
+end
+
 --- An option's setting on a load, if it's ticked.
 ---@param load AuraLoad
 ---@param option LoadOption
@@ -256,10 +266,6 @@ function loadOptions.HasAny(aura)
     local load = aura.load
     if load == nil then
         return false
-    end
-
-    if load.checks ~= nil and #load.checks > 0 then
-        return true
     end
 
     for _, option in ipairs(loadOptions.OPTIONS) do
@@ -388,11 +394,8 @@ end
 
 --- Whether an aura should load.
 ---@param aura Aura
----@param auraSourceID string? Read by checks that name no source.
----@param read ReadCheckValues
----@param readUsable ReadUsable?
 ---@return boolean
-function loadOptions.Passes(aura, auraSourceID, read, readUsable)
+function loadOptions.Passes(aura)
     local load = aura.load
     if load == nil then
         return true
@@ -401,12 +404,6 @@ function loadOptions.Passes(aura, auraSourceID, read, readUsable)
     for _, option in ipairs(loadOptions.OPTIONS) do
         local setting = enabledSetting(load, option)
         if setting ~= nil and not optionPasses(option, setting) then
-            return false
-        end
-    end
-
-    for _, check in ipairs(load.checks or {}) do
-        if conditions.IsComplete(check) and not conditions.CheckPasses(check, auraSourceID, read, readUsable) then
             return false
         end
     end

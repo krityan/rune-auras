@@ -243,11 +243,7 @@ local function dropUntickedLoadOptions(record)
         end
     end
 
-    if load.checks ~= nil and #load.checks == 0 then
-        load.checks = nil
-    end
-
-    if load.options == nil and load.checks == nil then
+    if load.options == nil then
         record.load = nil
     end
 end
@@ -478,10 +474,12 @@ local function cleanLines(lines)
     return result
 end
 
+--- A load as imported: only its options (an older export's custom
+--- `checks` are left out, as nothing tests them).
 ---@param value table
 ---@return AuraLoad
 local function cleanLoad(value)
-    local result = { checks = cleanList(value.checks, cleanCheck) }
+    local result = {}
     if type(value.options) == "table" then
         result.options = {}
         local count = 0

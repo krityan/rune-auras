@@ -29,8 +29,7 @@ local UNLOCKED_OUTLINE_WIDTH = 1
 ---@field grab { x: number, y: number }? Where a drag took hold of it, relative to it.
 ---@field onMoved fun(x: number, y: number)? Called with the new offset when a drag ends.
 ---@field selfHidden boolean? The display hiding itself (e.g. while empty).
----@field conditionHidden boolean? A condition's Hide; nil when none sets it.
----@field forceShown boolean? Shown whatever its hide options and conditions say: it's in a dynamic group that's unlocked (see SetForceShown).
+---@field forceShown boolean? Shown whatever its hide options say: it's in a dynamic group that's unlocked (see SetForceShown).
 ---@field rootHidden boolean? Whether the root is hidden now.
 ---@field needsRestack boolean? Set when it's shown again; the aura manager restacks from it and clears it.
 ---@field partsMade boolean? Set by a display (Icon, Orb) whose part was made or shown again, so the aura manager calls RaiseParts next frame.
@@ -232,17 +231,12 @@ local function setMovable(self, movable)
 end
 
 --- Hides or shows the whole display: shown while forced (see
---- SetForceShown), else a condition's Hide decides when one sets it,
---- otherwise the display's hide options do. Shown again, it loses its place
---- in the stack, so it asks the aura manager to restack (`needsRestack`).
+--- SetForceShown), else the display's hide options decide. Shown again, it
+--- loses its place in the stack, so it asks the aura manager to restack
+--- (`needsRestack`).
 ---@param self Placed
 local function updateHidden(self)
-    local hidden = self.conditionHidden
-    if self.forceShown then
-        hidden = false
-    elseif hidden == nil then
-        hidden = self.selfHidden == true
-    end
+    local hidden = not self.forceShown and self.selfHidden == true
 
     if hidden == self.rootHidden then
         return
@@ -272,17 +266,7 @@ local function setHidden(self, hidden)
     updateHidden(self)
 end
 
---- A passing condition's Hide, from the aura manager: true or false decides
---- over the display's hide options (so "Hide: No" shows an icon its
---- "Hide while active" would hide); nil leaves them to decide.
----@param self Placed
----@param hidden boolean?
-local function setConditionHidden(self, hidden)
-    self.conditionHidden = hidden
-    updateHidden(self)
-end
-
---- Shows the display whatever its hide options and conditions say, or
+--- Shows the display whatever its hide options say, or
 --- leaves them to decide again, from the aura manager: an unlocked dynamic
 --- group shows all its contents, so its whole layout can be seen and its
 --- box fits all of it. Unlike unlocking, it doesn't make the display
@@ -322,8 +306,7 @@ end
 
 --- Mixes the placement methods into a display class: bindDrag, moveTo, place,
 --- setMovable, destroyOutline, setHidden and syncOverlay for the display to
---- use, and SetConditionHidden, SetForceShown, SetLayoutPos and SetOnMoved
---- for the aura manager.
+--- use, and SetForceShown, SetLayoutPos and SetOnMoved for the aura manager.
 ---@param class table The display's metatable.
 function placement.Mixin(class)
     class.bindDrag = bindDrag
@@ -335,7 +318,6 @@ function placement.Mixin(class)
     -- For a display whose overlay moved within it (a Segmented bar's text),
     -- or that resized outside moveTo.
     class.syncOverlay = syncOverlay
-    class.SetConditionHidden = setConditionHidden
     class.SetForceShown = setForceShown
     class.SetLayoutPos = setLayoutPos
     class.SetOnMoved = setOnMoved

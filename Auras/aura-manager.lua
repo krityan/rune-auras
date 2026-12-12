@@ -206,26 +206,15 @@ local function showsKeybind(aura)
     return showsField(aura, "keybind") or showsField(aura, "eofKeybind")
 end
 
---- Applies an aura to its display as its passing conditions change it,
---- including whether they hide it.
+--- Applies an aura to its display as its passing conditions change it.
 ---@param entry MountedEntry
 local function applyEntry(entry)
-    local aura, hidden = conditions.Apply(entry.aura, entry.conditionMask)
+    local aura = conditions.Apply(entry.aura, entry.conditionMask)
     entry.showsKeybind = showsKeybind(aura)
     -- Applying can make parts (texts, ticks), so it can hit the limit.
     local ok, problem = pcall(applyDisplay, entry.display, aura)
     if not ok then
         reportDrawFailure(problem)
-    end
-
-    if entry.display.SetConditionHidden ~= nil then
-        -- Like the displays' hide options, ignored while it's unlocked
-        -- so it can be found and moved.
-        if entry.aura.unlocked then
-            hidden = nil
-        end
-
-        entry.display:SetConditionHidden(hidden)
     end
 end
 
@@ -234,7 +223,7 @@ local serverTick = 0
 ---@type integer?
 local logicTick = nil
 
---- The tick a test of conditions or load checks is due on. Game values change
+--- The tick a test of conditions or load options is due on. Game values change
 --- once a server tick, but a value extrapolated between them (a `smooth`
 --- source: timers) moves every Logic tick. nil, while the Logic tick isn't
 --- known, tests every frame.
@@ -608,11 +597,10 @@ local function sync()
     end
 end
 
---- An aura's load-check timing.
+--- When an aura's load options were last tested.
 ---@class LoadTiming
----@field version integer The store version it was worked out for.
----@field everyLogicTick boolean Whether its load checks need testing every Logic tick.
----@field tick integer? The server or Logic tick it was last tested on.
+---@field version integer The store version it was tested at.
+---@field tick integer? The server tick it was last tested on.
 
 ---@type table<integer, LoadTiming>
 local loadTimings = {}
@@ -783,20 +771,18 @@ local function testLoaded(aura)
     local version = auraStore.Version(aura.id)
     local timing = loadTimings[aura.id]
     if timing == nil or timing.version ~= version then
-        timing = {
-            version = version,
-            everyLogicTick = conditions.ChecksNeedEveryLogicTick(aura.load.checks, aura.source, isExtrapolated),
-        }
+        timing = { version = version }
         loadTimings[aura.id] = timing
     end
 
-    local now = dueTick(timing.everyLogicTick)
-    if now ~= nil and timing.tick == now then
+    -- Load options read nothing extrapolated, so once a server tick will do.
+    local now = dueTick(false)
+    if timing.tick == now then
         return loadedStates[aura.id] ~= false
     end
 
     timing.tick = now
-    return loadOptions.Passes(aura, readSourceID(aura), readForConditions, readUsable)
+    return loadOptions.Passes(aura)
 end
 
 --- Whether an aura is in a dynamic group that's unlocked, which shows
@@ -958,7 +944,7 @@ function auraManager.Draw()
     end
 
     -- Shared state is looked up once a step, and auras sharing a data
-    -- source (or checking it in a condition or load check) read it once.
+    -- source (or checking it in a condition) read it once.
     logicTick = gameClock.LogicTick()
 
     if logicTick == nil or logicTick ~= stepLogicTick then

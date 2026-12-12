@@ -35,7 +35,7 @@ local conditions = {}
 
 --- What a condition can change.
 ---@class ConditionProperty
----@field id string The aura field it sets ("hidden" is handled by the manager instead; see placement's SetConditionHidden).
+---@field id string The aura field it sets.
 ---@field label string
 ---@field kind "colour"|"bool"|"number"|"text" Picks the editor control and how the value is saved.
 ---@field types table<DisplayID, boolean>? Display types that have it; nil: every type.
@@ -99,9 +99,10 @@ conditions.MATCHES = {
     { id = "any", label = "Any check passes" },
 }
 
+-- None hides or shows the whole aura: the plugin guidelines rule out
+-- automating that, so only the display's hide options and load options do.
 ---@type ConditionProperty[]
 conditions.PROPERTIES = {
-    { id = "hidden", label = "Hide", kind = "bool" },
     { id = "colour", label = "Fill colour", kind = "colour", types = { bar = true, segments = true, orb = true } },
     { id = "backgroundColour", label = "Background colour", kind = "colour",
         types = { bar = true, icon = true, segments = true, orb = true } },
@@ -275,15 +276,6 @@ function conditions.CheckPasses(check, auraSourceID, read, readUsable)
     return compare(curr, check.op, target)
 end
 
---- Whether a check has what it needs: one with a data type picked but no
---- source yet doesn't. (A check saved before types were kept has neither,
---- and is complete: it reads the aura's source.)
----@param check Check
----@return boolean
-function conditions.IsComplete(check)
-    return not (check.sourceType ~= nil and check.source == nil)
-end
-
 --- Whether a list of checks passes: all of them, or any one for "any".
 --- Stops reading once the answer is known. No checks never pass.
 ---@param checks Check[]?
@@ -316,7 +308,7 @@ end
 ---@param auraSourceID string?
 ---@param isSmooth fun(sourceID: string): boolean Whether a source's value is extrapolated between ticks (timers).
 ---@return boolean
-function conditions.ChecksNeedEveryLogicTick(checks, auraSourceID, isSmooth)
+local function checksNeedEveryLogicTick(checks, auraSourceID, isSmooth)
     for _, check in ipairs(checks or {}) do
         local sourceID = checkedSource(check, auraSourceID)
         local isTicked = check.kind == "stacks" or conditions.IsUsableValue(check.value)
@@ -328,14 +320,14 @@ function conditions.ChecksNeedEveryLogicTick(checks, auraSourceID, isSmooth)
     return false
 end
 
---- ChecksNeedEveryLogicTick over every condition in a list.
+--- checksNeedEveryLogicTick over every condition in a list.
 ---@param list Condition[]?
 ---@param auraSourceID string?
 ---@param isSmooth fun(sourceID: string): boolean
 ---@return boolean
 function conditions.NeedEveryLogicTick(list, auraSourceID, isSmooth)
     for _, condition in ipairs(list or {}) do
-        if conditions.ChecksNeedEveryLogicTick(condition.checks, auraSourceID, isSmooth) then
+        if checksNeedEveryLogicTick(condition.checks, auraSourceID, isSmooth) then
             return true
         end
     end
@@ -403,26 +395,40 @@ local function changeTextNode(changed, stored, change)
     end
 end
 
---- The aura as its passing conditions change it, and whether they hide it.
---- The stored aura is never changed. A change left over from another display
---- type (e.g. Fill colour after a bar became an icon) is skipped.
+--- Properties older saves and exports can hold changes to that conditions
+--- no longer change: Hide (`hidden`).
+conditions.RETIRED_PROPERTIES = { hidden = true }
+
+--- Drops a list of conditions' changes to retired properties, in place.
+---@param list Condition[]?
+function conditions.DropRetiredChanges(list)
+    for _, condition in ipairs(list or {}) do
+        local changes = condition.changes or {}
+        for index = #changes, 1, -1 do
+            if conditions.RETIRED_PROPERTIES[changes[index].property] then
+                table.remove(changes, index)
+            end
+        end
+    end
+end
+
+--- The aura as its passing conditions change it. The stored aura is never
+--- changed. A change left over from another display type (e.g. Fill colour
+--- after a bar became an icon), or to an unknown property, is skipped.
 ---@param aura Aura
 ---@param mask integer Which conditions pass (see Mask).
 ---@return Aura aura A changed copy, or the aura itself when nothing changes.
----@return boolean? hidden true or false when a passing condition sets Hide (the last one wins); nil when none does.
 function conditions.Apply(aura, mask)
     if mask == 0 or aura.conditions == nil then
-        return aura, nil
+        return aura
     end
 
-    local changed, hidden = nil, nil
+    local changed = nil
     for index, condition in ipairs(aura.conditions) do
         if mask & maskBit(index) ~= 0 then
             for _, change in ipairs(condition.changes or {}) do
                 local property = PROPERTIES_BY_ID[change.property]
-                if change.property == "hidden" then
-                    hidden = change.value == true
-                elseif property ~= nil and change.value ~= nil and appliesTo(property, aura.display) then
+                if property ~= nil and change.value ~= nil and appliesTo(property, aura.display) then
                     changed = changed or shallowCopy(aura)
 
                     if property.perText and aura.texts ~= nil and change.text ~= nil then
@@ -435,7 +441,7 @@ function conditions.Apply(aura, mask)
         end
     end
 
-    return changed or aura, hidden
+    return changed or aura
 end
 
 --- A new check with defaults filled in.

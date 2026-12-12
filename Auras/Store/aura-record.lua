@@ -195,18 +195,10 @@ end
 --- became Player and Target.
 ---@param aura Aura Changed in place.
 local function updateCheckTypes(aura)
-    local function update(check)
-        check.sourceType = dataSources.CurrentType(check.sourceType, check.source)
-    end
-
     for _, condition in ipairs(aura.conditions or {}) do
         for _, check in ipairs(condition.checks) do
-            update(check)
+            check.sourceType = dataSources.CurrentType(check.sourceType, check.source)
         end
-    end
-
-    for _, check in ipairs(aura.load and aura.load.checks or {}) do
-        update(check)
     end
 end
 
@@ -232,11 +224,7 @@ function auraRecord.Tidy(aura)
         load.options = nil
     end
 
-    if load.checks ~= nil and #load.checks == 0 then
-        load.checks = nil
-    end
-
-    if load.options == nil and load.checks == nil then
+    if load.options == nil then
         aura.load = nil
     end
 end
@@ -566,6 +554,10 @@ function auraRecord.FromSaved(saved)
         aura.source = dataSources.CurrentID(aura.source)
     end
 
+    -- Older saves and exports can hold Hide changes and custom load
+    -- checks, which nothing applies.
+    conditions.DropRetiredChanges(aura.conditions)
+    loadOptions.DropRetired(aura.load)
     updateCheckTypes(aura)
     loadOptions.Upgrade(aura.load)
     aura.colour = aura.colour or DEFAULT_COLOUR

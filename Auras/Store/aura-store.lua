@@ -337,8 +337,8 @@ function auraStore.SetAnchor(auraID, anchorID, width, height, areaWidth, areaHei
     end)
 end
 
---- Calls a function for an aura and each of its checks (in its conditions and
---- load options): every table of it with a `source` field.
+--- Calls a function for an aura and each of its conditions' checks: every
+--- table of it with a `source` field.
 ---@param aura Aura
 ---@param fn fun(holder: Aura|Check, aura: Aura)
 local function forAuraSourceHolders(aura, fn)
@@ -348,10 +348,6 @@ local function forAuraSourceHolders(aura, fn)
         for _, check in ipairs(condition.checks or {}) do
             fn(check, aura)
         end
-    end
-
-    for _, check in ipairs(aura.load and aura.load.checks or {}) do
-        fn(check, aura)
     end
 end
 
