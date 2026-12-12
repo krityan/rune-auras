@@ -24,6 +24,7 @@ local save = auraPersistence.RequestSave
 -- folders only use this module. Each is documented where it's defined.
 auraStore.DEFAULT_COLOUR = auraRecord.DEFAULT_COLOUR
 auraStore.CopySourceOptions = auraRecord.CopySourceOptions
+auraStore.CopySavedAnimations = auraRecord.CopySavedAnimations
 auraStore.IsColourKey = savedValues.IsColourKey
 auraStore.List = storedAuras.List
 auraStore.Get = storedAuras.Get
@@ -161,7 +162,7 @@ function auraStore.Duplicate(auraID, width, height, areaWidth, areaHeight)
     end
 
     local original = storedAuras.List()[index]
-    -- A deep copy: conditions, texts and load are nested tables.
+    -- A deep copy: conditions, texts, load and animations are nested tables.
     local copy = conditions.Copy(original)
     copy.id = storedAuras.TakeID()
     copy.name = auraRecord.CopyName(original.name)

@@ -1,7 +1,9 @@
 -- Placement shared by the display types: anchored positioning inside the
 -- game area (or from a group's point), dragging while unlocked, and hiding.
+-- It mixes in animation-player, which plays animations through it.
 
 local anchors = require("Auras/Helpers/anchors")
+local animationPlayer = require("Auras/Displays/Parts/animation-player")
 local dragFollow = require("Auras/Displays/Parts/drag-follow")
 local maths = require("Auras/Helpers/maths")
 local rectangles = require("Auras/Displays/Parts/rectangles")
@@ -18,7 +20,7 @@ local UNLOCKED_OUTLINE_WIDTH = 1
 
 --- The fields placement reads and writes on a display. The display keeps
 --- root, parent, width and height up to date; placement sets the rest.
----@class Placed: Display
+---@class Placed: Display, AnimatedDisplay
 ---@field parent userdata The layer it's drawn in.
 ---@field width number
 ---@field height number
@@ -37,6 +39,13 @@ local UNLOCKED_OUTLINE_WIDTH = 1
 ---@field overlayX number? Where the overlay's box starts in the root (a Bar's body beside its icon).
 ---@field overlayY number?
 ---@field unlockedOutline userdata? The outline around it while unlocked, in the parent beside the root (which would clip it); stacked after the root and overlay.
+---@field placedX number? Where its top-left corner rests in the parent, before an animation moves it.
+---@field placedY number?
+---@field offsetX integer? How far an animation has moved it from its place; nil for not at all.
+---@field offsetY integer?
+---@field lingersOnHide boolean? Its aura has a Disappear animation, so hiding waits for it (see SetLingersOnHide).
+---@field lingering boolean? Hidden by its hide options, but still drawn until its Disappear animation ends.
+---@field leaving boolean? Its aura unloaded or was turned off: drawn as it is until its Disappear animation ends, then hidden until it's destroyed (see SetLeaving).
 
 --- Fits the unlocked outline around the root.
 ---@param self Placed
@@ -91,14 +100,13 @@ end
 ---@return integer x
 ---@return integer y
 local function draggedOffset(self)
-    local root = self.root
+    local x, y = self:Position()
     local point = self.groupPoint
     if point ~= nil then
-        return anchors.ToPoint(self.anchor, root.x, root.y, self.width, self.height, point.x, point.y)
+        return anchors.ToPoint(self.anchor, x, y, self.width, self.height, point.x, point.y)
     end
 
-    return anchors.FromScreen(self.anchor, root.x, root.y, self.width, self.height, self.parent.width,
-        self.parent.height)
+    return anchors.FromScreen(self.anchor, x, y, self.width, self.height, self.parent.width, self.parent.height)
 end
 
 --- Lets an unlocked display be dragged. It follows the cursor (see
@@ -149,20 +157,36 @@ local function bindDrag(self)
     root:Subscribe(ui.Hook.ONDRAGCOMPLETE, dragFollow.ReleaseHandler(root, stopDrag))
 end
 
+--- Where the display's top-left corner rests in its parent, leaving out
+--- how far an animation has moved it.
+---@param self Placed
+---@return number x
+---@return number y
+local function position(self)
+    return self.placedX or self.root.x, self.placedY or self.root.y
+end
+
+--- Puts the root at its place plus the animation's offset, and the overlay
+--- and outline with it.
+---@param self Placed
+local function positionRoot(self)
+    local x, y = self.placedX + (self.offsetX or 0), self.placedY + (self.offsetY or 0)
+    if x ~= self.root.x or y ~= self.root.y then
+        self.root:SetPos(x, y)
+    end
+
+    -- Also when only the overlay's place in the root moved.
+    syncOverlay(self)
+end
+
 --- Places the display's top-left corner, keeping it inside the game area.
 ---@param self Placed
 ---@param left number
 ---@param top number
 local function moveTo(self, left, top)
-    left = math.floor(clamp(left, 0, math.max(0, self.parent.width - self.width)))
-    top = math.floor(clamp(top, 0, math.max(0, self.parent.height - self.height)))
-
-    if left ~= self.root.x or top ~= self.root.y then
-        self.root:SetPos(left, top)
-    end
-
-    -- Also when only the overlay's place in the root moved.
-    syncOverlay(self)
+    self.placedX = math.floor(clamp(left, 0, math.max(0, self.parent.width - self.width)))
+    self.placedY = math.floor(clamp(top, 0, math.max(0, self.parent.height - self.height)))
+    positionRoot(self)
 end
 
 --- Moves the display to the aura's anchored offset (from its group's point,
@@ -230,14 +254,12 @@ local function setMovable(self, movable)
     syncOutline(self)
 end
 
---- Hides or shows the whole display: shown while forced (see
---- SetForceShown), else the display's hide options decide. Shown again, it
---- loses its place in the stack, so it asks the aura manager to restack
+--- Hides or shows the root, its overlay and outline. Shown again, it loses
+--- its place in the stack, so it asks the aura manager to restack
 --- (`needsRestack`).
 ---@param self Placed
-local function updateHidden(self)
-    local hidden = not self.forceShown and self.selfHidden == true
-
+---@param hidden boolean
+local function setRootHidden(self, hidden)
     if hidden == self.rootHidden then
         return
     end
@@ -258,6 +280,28 @@ local function updateHidden(self)
     end
 end
 
+--- Hides or shows the whole display: shown while forced (see
+--- SetForceShown), otherwise the display's hide options decide. With a
+--- Disappear animation, hiding waits for it: the display lingers, and
+--- StepAnimation hides it when the animation ends. A leaving display is
+--- left as it is (see SetLeaving).
+---@param self Placed
+local function updateHidden(self)
+    if self.leaving then
+        return
+    end
+
+    local hidden = not self.forceShown and self.selfHidden == true
+    local startsLingering = hidden and not self.rootHidden and self.lingersOnHide
+    if startsLingering then
+        self.lingering = true
+        return
+    end
+
+    self.lingering = nil
+    setRootHidden(self, hidden)
+end
+
 --- The display hiding itself (e.g. while empty).
 ---@param self Placed
 ---@param hidden boolean
@@ -270,7 +314,7 @@ end
 --- leaves them to decide again, from the aura manager: an unlocked dynamic
 --- group shows all its contents, so its whole layout can be seen and its
 --- box fits all of it. Unlike unlocking, it doesn't make the display
---- draggable, and the display's own hide decision is kept for when it ends.
+--- draggable, and the display's hide decision is kept for when it ends.
 ---@param self Placed
 ---@param shown boolean
 local function setForceShown(self, shown)
@@ -288,13 +332,70 @@ end
 ---@param x number
 ---@param y number
 local function setLayoutPos(self, x, y)
-    x, y = math.floor(x), math.floor(y)
+    self.placedX, self.placedY = math.floor(x), math.floor(y)
+    positionRoot(self)
+end
 
-    if x ~= self.root.x or y ~= self.root.y then
-        self.root:SetPos(x, y)
+--- Whether the display shows: not hidden, and not lingering or leaving on
+--- its way out.
+---@param self Placed
+---@return boolean
+local function isVisible(self)
+    return not self.rootHidden and not self.lingering and not self.leaving
+end
+
+--- Marks the display as leaving, from the aura manager when its aura
+--- unloads or is turned off but stays mounted for its Disappear animation;
+--- or as staying, when it shows again meanwhile, which hands hiding back to
+--- its hide options.
+---@param self Placed
+---@param leaving boolean
+local function setLeaving(self, leaving)
+    self.leaving = leaving or nil
+
+    if not leaving then
+        updateHidden(self)
+    end
+end
+
+--- Whether hiding the display waits for a Disappear animation, from the
+--- aura manager as the aura changes.
+---@param self Placed
+---@param lingers boolean
+local function setLingersOnHide(self, lingers)
+    self.lingersOnHide = lingers
+end
+
+--- Moves the display from its place by an animation's offset.
+---@param self Placed
+---@param offsetX integer
+---@param offsetY integer
+local function setOffset(self, offsetX, offsetY)
+    if offsetX == (self.offsetX or 0) and offsetY == (self.offsetY or 0) then
+        return
     end
 
-    syncOverlay(self)
+    self.offsetX, self.offsetY = offsetX, offsetY
+
+    if self.placedX ~= nil then
+        positionRoot(self)
+    end
+end
+
+--- Whether the display is hidden but still drawn until an animation ends:
+--- lingering (its hide options hid it) or leaving (its aura unloaded).
+---@param self Placed
+---@return boolean
+local function isWaitingToHide(self)
+    return self.lingering == true or self.leaving == true
+end
+
+--- Hides a display that was waiting for its Disappear animation (see
+--- isWaitingToHide), from the animation player when it ends.
+---@param self Placed
+local function hideAfterAnimation(self)
+    self.lingering = nil
+    setRootHidden(self, true)
 end
 
 --- Sets what's called when a drag ends.
@@ -306,7 +407,9 @@ end
 
 --- Mixes the placement methods into a display class: bindDrag, moveTo, place,
 --- setMovable, destroyOutline, setHidden and syncOverlay for the display to
---- use, and SetForceShown, SetLayoutPos and SetOnMoved for the aura manager.
+--- use, setOffset, isWaitingToHide and hideAfterAnimation for the animation
+--- player (mixed in too), and the capitalised ones for the aura manager and
+--- dynamic groups.
 ---@param class table The display's metatable.
 function placement.Mixin(class)
     class.bindDrag = bindDrag
@@ -321,6 +424,14 @@ function placement.Mixin(class)
     class.SetForceShown = setForceShown
     class.SetLayoutPos = setLayoutPos
     class.SetOnMoved = setOnMoved
+    class.Position = position
+    class.IsVisible = isVisible
+    class.SetLingersOnHide = setLingersOnHide
+    class.SetLeaving = setLeaving
+    class.setOffset = setOffset
+    class.isWaitingToHide = isWaitingToHide
+    class.hideAfterAnimation = hideAfterAnimation
+    animationPlayer.Mixin(class)
 end
 
 return placement

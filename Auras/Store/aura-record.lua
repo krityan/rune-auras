@@ -35,6 +35,7 @@
 ---@field texts TextNode[]? A Bar's or Icon's value texts; the Text display uses the aura's text fields.
 ---@field conditions Condition[]? Display changes made while checks pass.
 ---@field load AuraLoad? What decides whether it loads at all; nil: always.
+---@field animations table<AuraEventID, AnimationSetting>? What it plays when each event happens; nil when it plays none. Groups have none.
 ---@field group integer? Parent group's id; nil at the top level.
 ---@field width number? From the display type's defaults; groups have none.
 ---@field height number?
@@ -46,6 +47,7 @@
 ---@field rememberSpecial boolean? "Equipped weapon": keeps showing the last special worn after switching to a weapon without one.
 
 local anchors = require("Auras/Helpers/anchors")
+local animations = require("Auras/Registries/animations")
 local conditions = require("Auras/Registries/conditions")
 local dataSources = require("Auras/Registries/data-sources")
 local displayTypes = require("Auras/Registries/display-types")
@@ -202,13 +204,18 @@ local function updateCheckTypes(aura)
     end
 end
 
---- Drops an aura's empty condition list and load tables, so an aura with
---- none saves and exports no empty tables. Unticked load options keep their
---- value (ticking one again brings back what was picked), so they stay.
+--- Drops an aura's empty condition list, animations and load tables, so an
+--- aura with none saves and exports no empty tables. Unticked load options
+--- keep their value (ticking one again brings back what was picked), so
+--- they stay.
 ---@param aura Aura Changed in place.
 function auraRecord.Tidy(aura)
     if aura.conditions ~= nil and #aura.conditions == 0 then
         aura.conditions = nil
+    end
+
+    if aura.animations ~= nil and next(aura.animations) == nil then
+        aura.animations = nil
     end
 
     if aura.sourceOptions ~= nil and next(aura.sourceOptions) == nil then
@@ -494,6 +501,48 @@ function auraRecord.CopySourceOptions(saved)
     return options
 end
 
+--- Converts an aura's animations between the saved form and the one the
+--- plugin holds, checking them (see animations.Clean): a Flash colour is a
+--- hex string when saved, as a number that big loses its alpha byte.
+---@param value any
+---@param direction string DECODE (saved to held) or ENCODE (held to saved).
+---@return table<AuraEventID, AnimationSetting>? settings nil if there are none.
+local function convertAnimations(value, direction)
+    if type(value) ~= "table" then
+        return nil
+    end
+
+    if direction == ENCODE then
+        local settings = animations.Clean(value)
+        for _, setting in pairs(settings or {}) do
+            if setting.colour ~= nil then
+                setting.colour = encodeColour(setting.colour)
+            end
+        end
+
+        return settings
+    end
+
+    local decoded = {}
+    for eventID, setting in pairs(value) do
+        if type(setting) == "table" then
+            local copy = conditions.Copy(setting)
+            copy.colour = decodeColour(setting.colour)
+            decoded[eventID] = copy
+        end
+    end
+
+    return animations.Clean(decoded)
+end
+
+--- Checks a saved (or exported) aura's animations, keeping them in the
+--- saved form.
+---@param saved any
+---@return table? animations nil if there are none.
+function auraRecord.CopySavedAnimations(saved)
+    return convertAnimations(convertAnimations(saved, DECODE), ENCODE)
+end
+
 --- A saved field's value as the plugin holds it.
 ---@param key string
 ---@param value any
@@ -514,6 +563,10 @@ local function loadField(key, value)
 
     if key == "sourceOptions" then
         return auraRecord.CopySourceOptions(value)
+    end
+
+    if key == "animations" then
+        return convertAnimations(value, DECODE)
     end
 
     if isColourKey(key) then
@@ -601,6 +654,8 @@ function auraRecord.ToSaved(aura)
             copy[key] = conditions.Copy(value)
         elseif key == "sourceOptions" then
             copy[key] = auraRecord.CopySourceOptions(value)
+        elseif key == "animations" then
+            copy[key] = convertAnimations(value, ENCODE)
         else
             copy[key] = isColourKey(key) and encodeColour(value) or value
         end

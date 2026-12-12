@@ -5,12 +5,11 @@
 local gameApi = require("GameData/game-api")
 local gameClock = require("GameData/Trackers/game-clock")
 local abilityCooldowns = require("GameData/Trackers/ability-cooldowns")
-local abilityCatalogue = require("GameData/Catalogues/ability-catalogue")
+local abilityUses = require("GameData/Trackers/ability-uses")
 local buffCatalogue = require("GameData/Catalogues/buff-catalogue")
 local varCache = require("GameData/Trackers/var-cache")
 local buffBar = require("GameData/Trackers/buff-bar")
 local buffData = require("GameData/Catalogues/Buffs/buff-data")
-local varChanges = require("GameData/Trackers/var-changes")
 local wornEquipment = require("GameData/Trackers/worn-equipment")
 
 local activeBuffs = {}
@@ -98,13 +97,6 @@ local barTimings = {}
 ---@type table<integer, integer> Struct id to its bar-timed buff's last length, in server ticks, for a use the bar doesn't show yet.
 local barLengths = {}
 
-local EVENT_ID = "runeAuras_activeBuffs"
--- The struct id of the ability or spell just used, sent again on every use.
-local JUST_USED_VAR = "COMBATV2_JUST_USED_ABILITY"
----@type integer? The struct last used (JUST_USED_VAR), as it arrived.
-local lastUsedStruct = nil
----@type table<string, integer> Ability key (see abilityCatalogue.Key) to the Logic tick its use was last reported (JUST_USED_VAR).
-local usedTicks = {}
 ---@type table<integer, integer>? Struct id to its USE_GROUPS index, built in game.
 local useGroups = nil
 ---@type integer? The server tick building useGroups last found none, so it's tried at most once a tick.
@@ -577,7 +569,7 @@ local function isGraceFromUse(entry, run)
         return true
     end
 
-    local usedTick = usedTicks[entry.ability]
+    local usedTick = abilityUses.LastTick(entry.ability)
     local startTick = run.graceUntil - GRACE_TICKS
     return usedTick ~= nil and math.abs(usedTick - startTick) <= USE_SLACK_TICKS
 end
@@ -711,13 +703,13 @@ local function readNow(entry, now)
 
         if reading ~= nil and now - reading.logicTick <= GRACE_TICKS then
             run.graceUntil = now + GRACE_TICKS
-            run.usedStruct = lastUsedStruct
+            run.usedStruct = abilityUses.LastStruct()
         end
 
         runs[id] = run
     elseif key ~= run.key then
         updateRunForNewKey(entry, run, key, unrounded, now)
-        run.usedStruct = lastUsedStruct
+        run.usedStruct = abilityUses.LastStruct()
     end
 
     max = max or run.max
@@ -841,35 +833,7 @@ end
 function activeBuffs.Reset()
     runs, readings, maxStacks, maxCounts, groupMatches = {}, {}, {}, {}, {}
     barTimings, barLengths = {}, {}
-    lastUsedStruct, usedTicks = nil, {}
     useGroups, useGroupsFailedTick = nil, nil
-end
-
---- Notes the ability or spell just used (see buff-data's USE_GROUPS), and
---- when its ability's use was reported (see isGraceFromUse).
----@param name string
----@param value any
-local function onVarChanged(name, value)
-    if name ~= JUST_USED_VAR then
-        return
-    end
-
-    lastUsedStruct = tonumber(value)
-    local key = lastUsedStruct and abilityCatalogue.StructKey(lastUsedStruct)
-    local now = gameClock.LogicTick()
-    if key ~= nil and now ~= nil then
-        usedTicks[key] = now
-    end
-end
-
---- Starts following which ability was used last. Call once, at load.
-function activeBuffs.Start()
-    varChanges.Listen(EVENT_ID, onVarChanged)
-end
-
---- Stops following events.
-function activeBuffs.Stop()
-    varChanges.Unlisten(EVENT_ID)
 end
 
 return activeBuffs

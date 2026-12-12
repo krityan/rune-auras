@@ -45,6 +45,9 @@ local dataSources = {}
 ---@field keybind (fun(): string?)? For an ability, its keybind on the action bars (see Keybind).
 ---@field eofKeybind (fun(): string?)? For a special attack, the Essence of Finality special's keybind on the action bars.
 ---@field usable (fun(): boolean?)? For an ability, whether the game's action bars show it as usable now; nil when it isn't on a bar (see Usable).
+---@field uses (fun(): integer)? For an ability the game names when it's used, how many times it's been used this session, going up by one each use (see Uses).
+---@field isLastCountdown (fun(): boolean)? For a timed source whose countdown can be followed by another before it ends (an ability with a second charge), whether the one running is the last; nil when it always is.
+---@field presses (fun(): integer)? For an ability, how many times a key it's bound to on the action bars has been pressed this session, going up with each press (see Presses).
 
 --- A group of a data type's sources, picked before the source.
 ---@class DataCategory
@@ -431,6 +434,32 @@ function dataSources.Usable(sourceID)
     end
 
     return source.usable()
+end
+
+--- How many times a source's ability has been used this session (see
+--- DataSource.uses).
+---@param sourceID string?
+---@return integer? count nil for a source that isn't for an ability.
+function dataSources.Uses(sourceID)
+    local source = dataSources.Get(sourceID)
+    if source == nil or source.uses == nil then
+        return nil
+    end
+
+    return source.uses()
+end
+
+--- How many times a key a source's ability is bound to has been pressed
+--- this session (see DataSource.presses).
+---@param sourceID string?
+---@return integer? count nil for a source that isn't for an ability.
+function dataSources.Presses(sourceID)
+    local source = dataSources.Get(sourceID)
+    if source == nil or source.presses == nil then
+        return nil
+    end
+
+    return source.presses()
 end
 
 --- A source's ability's keybind: its first slot's on the action bars, the

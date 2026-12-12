@@ -21,6 +21,7 @@ auraPanel.Init({
     screenSize = auraManager.ScreenSize,
 })
 auraManager.SetOnAuraMoved(auraEditor.OnAuraMoved)
+auraEditor.SetAnimationPreview({ play = auraManager.PreviewAnimation, show = auraManager.ShowForPreview })
 
 --- Re-applies the auras reading changed sources and updates the main
 --- window's list icons and source pickers.

@@ -33,6 +33,8 @@ local usableBySprite = {}
 local firstSlotBySprite = {}
 ---@type table<integer, string> A shown slot's place in slotNames to its keybind; absent without one.
 local keybindBySlot = {}
+---@type table<integer, integer> A shown ability slot's place in slotNames to the sprite it shows.
+local spriteBySlot = {}
 ---@type integer? The Logic tick of the last read.
 local readLogicTick = nil
 ---@type integer? The server tick of the last keybind read.
@@ -109,6 +111,7 @@ local function readBars()
     keybindServerTick = serverTick
     clear(usableBySprite)
     clear(firstSlotBySprite)
+    clear(spriteBySlot)
 
     if readsKeybinds then
         clear(keybindBySlot)
@@ -121,6 +124,7 @@ local function readBars()
             local usable = gameApi.Tint(icon) ~= DIMMED_RGB
             usableBySprite[sprite] = usableBySprite[sprite] or usable
             firstSlotBySprite[sprite] = firstSlotBySprite[sprite] or index
+            spriteBySlot[index] = sprite
 
             if readsKeybinds then
                 keybindBySlot[index] = slotKeybind(slot)
@@ -181,11 +185,27 @@ function actionBar.Keybind(sprites)
     return first and keybindBySlot[first]
 end
 
+--- Calls a function with the icon of each shown ability slot bound to a
+--- keybind: an ability can be on several slots, each with its own keybind.
+---@param keybind string As the bars show it ("1", "c-Q").
+---@param visit fun(sprite: integer)
+function actionBar.EachSpriteBoundTo(keybind, visit)
+    refresh()
+
+    for index, slotKeybindText in pairs(keybindBySlot) do
+        local sprite = spriteBySlot[index]
+        if sprite ~= nil and slotKeybindText == keybind then
+            visit(sprite)
+        end
+    end
+end
+
 --- Forgets the last read, on leaving the game.
 function actionBar.Reset()
     clear(usableBySprite)
     clear(firstSlotBySprite)
     clear(keybindBySlot)
+    clear(spriteBySlot)
     readLogicTick, keybindServerTick = nil, nil
 end
 

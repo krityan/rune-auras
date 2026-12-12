@@ -2,6 +2,8 @@
 -- session's state, all together and in an order that works.
 
 local abilityCooldowns = require("GameData/Trackers/ability-cooldowns")
+local abilityUses = require("GameData/Trackers/ability-uses")
+local abilityPresses = require("GameData/Trackers/ability-presses")
 local actionBar = require("GameData/Trackers/action-bar")
 local activeBuffs = require("GameData/Trackers/active-buffs")
 local autocast = require("GameData/Trackers/autocast")
@@ -22,12 +24,14 @@ local trackerManager = {}
 
 -- In start order: the game clock first, as the others read its tick count,
 -- and target-debuffs after player-target (see targetDebuffs.Start). Every
--- one has Reset; buff-bar, action-bar, channel and autocast
+-- one has Reset; active-buffs, buff-bar, action-bar, channel and autocast
 -- follow no events, so they have no Start or Stop.
 local TRACKERS = {
     gameClock,
     varCache,
     abilityCooldowns,
+    abilityUses,
+    abilityPresses,
     extraAction,
     playerTarget,
     targetDebuffs,

@@ -1,6 +1,7 @@
 -- The aura editor: the right of the main window, editing the selected aura
--- in tabs (Display, Trigger, Conditions, Load; each a separate file) under its
--- header (editor-header), with flat collapsible sections and aligned form rows.
+-- in tabs (Display, Trigger, Conditions, Load, Animations; each a separate
+-- file) under its header (editor-header), with flat collapsible sections and
+-- aligned form rows.
 
 local auraStore = require("Auras/Store/aura-store")
 local rectangles = require("Auras/Displays/Parts/rectangles")
@@ -16,6 +17,7 @@ local displayTab = require("UI/Editor/display-tab")
 local triggerTab = require("UI/Editor/trigger-tab")
 local conditionsTab = require("UI/Editor/conditions-tab")
 local loadTab = require("UI/Editor/load-tab")
+local animationsTab = require("UI/Editor/animations-tab")
 local homePage = require("UI/Editor/home-page")
 local displayTypes = require("Auras/Registries/display-types")
 local iconPicker = require("UI/Windows/icon-picker")
@@ -55,6 +57,7 @@ local iconPicker = require("UI/Windows/icon-picker")
 ---@field screenSize ScreenSizeFunction An aura's size on screen.
 ---@field windowBounds fun(): Rect? Where the editor's window is on screen, for opening a window beside it (the icon picker); nil if it isn't open.
 ---@field shared SharedEdit? Set while several auras are edited together.
+---@field previewAnimation fun(auraID: integer, eventID: AuraEventID) Plays an aura's animation for an event on screen now (see SetAnimationPreview).
 
 --- Several auras of one display type edited together: every edit is written
 --- to all of them, and the controls show the first's values.
@@ -108,16 +111,24 @@ local HOME_FALLBACK_WIDTH = 300
 local SHORT_HOME_TEXT = "Select an aura on the left to edit it, or make one with New."
 local SHORT_HOME_HEIGHT, SHORT_HOME_LINES = 48, 2
 -- The tabs, in order.
-local TAB_DISPLAY, TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD = 1, 2, 3, 4
+local TAB_DISPLAY, TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD, TAB_ANIMATIONS = 1, 2, 3, 4, 5
 local TABS = {
     { text = "Display" },
     { text = "Data" },
     { text = "Conditions" },
     { text = "Load" },
+    { text = "Animations" },
 }
+
+--- What the Animations tab asks of the aura manager (see SetAnimationPreview).
+---@class AnimationPreview
+---@field play fun(auraID: integer, eventID: AuraEventID) Plays an aura's animation for an event on screen now.
+---@field show fun(auraID: integer?) Keeps an aura loaded and shown whatever its load and hide options say, so its animations can be previewed; nil for none.
 
 ---@type EditorHandlers?
 local handlers = nil
+---@type AnimationPreview?
+local animationPreview = nil
 local prettyUI = nil
 -- The layer the editor builds into, and what's in it: the header, and the
 -- tabs in a layer below it; or the home page when no aura is selected.
@@ -137,6 +148,9 @@ local building = false
 -- The aura the editor unlocked for dragging: the one whose Display tab is
 -- showing, or nil.
 local dragUnlockedID = nil
+-- The aura kept shown for previewing its animations: the one whose
+-- Animations tab is showing, or nil.
+local previewShownID = nil
 -- Fits the tab strip to the editor's width; made once, so the tabs stay
 -- scrolled where they were when switching aura.
 ---@type TabStrip?
@@ -178,6 +192,28 @@ local function unlockForDisplayTab(auraID)
     setUnlocked(dragUnlockedID, LOCKED)
     setUnlocked(auraID, UNLOCKED)
     dragUnlockedID = auraID
+end
+
+--- Keeps the aura whose Animations tab is showing loaded and shown, so its
+--- animations can be previewed however it's set to hide, and lets the one
+--- before go back to its options. Only acts when that changes.
+---@param auraID integer? The aura whose Animations tab is showing, or nil.
+local function showForAnimationsTab(auraID)
+    if auraID == previewShownID then
+        return
+    end
+
+    previewShownID = auraID
+    animationPreview.show(auraID)
+end
+
+--- Unlocks or shows the edited aura as the tab showing needs: unlocked on
+--- the Display tab, shown on the Animations tab, otherwise as it's set.
+---@param auraID integer? The aura being edited alone, or nil.
+local function prepareForTab(auraID)
+    local shown = tabs ~= nil and tabs:GetActiveIndex() or nil
+    unlockForDisplayTab(shown == TAB_DISPLAY and auraID or nil)
+    showForAnimationsTab(shown == TAB_ANIMATIONS and auraID or nil)
 end
 
 local requestRebuild, requestTabsRebuild, sectionView
@@ -272,14 +308,14 @@ local function section(sectionID, title, build, buttons)
 end
 
 --- Disables the tabs an aura doesn't have. Groups only move what's in them:
---- no data, so no trigger, and no conditions. Disabling the open tab moves
---- to another (see `building`).
+--- no data, so no trigger, no conditions and no animations. Disabling the
+--- open tab moves to another (see `building`).
 ---@param aura Aura
 ---@param typeEditor TypeEditor
 local function disableUnusedTabs(aura, typeEditor)
     -- Several together share only Display settings.
     if sharedIDs ~= nil then
-        for _, index in ipairs({ TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD }) do
+        for _, index in ipairs({ TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD, TAB_ANIMATIONS }) do
             tabs:SetDisabled(index, true)
             tabs:SetTabTooltip(index, "Select one aura to edit this")
         end
@@ -295,12 +331,14 @@ local function disableUnusedTabs(aura, typeEditor)
     if auraStore.IsGroup(aura) then
         tabs:SetDisabled(TAB_CONDITIONS, true)
         tabs:SetTabTooltip(TAB_CONDITIONS, "Groups have no conditions")
+        tabs:SetDisabled(TAB_ANIMATIONS, true)
+        tabs:SetTabTooltip(TAB_ANIMATIONS, "Groups have no animations")
     end
 end
 
 --- Builds the tab showing for an aura. Only the tab showing is built: the
---- game has 4,096 interface parts for everything we draw, and all four
---- tabs' controls together were enough to run out with a few hundred auras.
+--- game has 4,096 interface parts for everything we draw, and every tab's
+--- controls together were enough to run out with a few hundred auras.
 --- Switching tab rebuilds (see the tabs' onChange).
 ---@param aura Aura
 local function buildEditor(aura)
@@ -349,6 +387,7 @@ local function buildEditor(aura)
         screenSize = handlers.screenSize,
         windowBounds = handlers.windowBounds,
         shared = sharedIDs ~= nil and { auraIDs = sharedIDs } or nil,
+        previewAnimation = animationPreview.play,
     }
     if shown == TAB_DISPLAY then
         displayTab.Build(aura, context)
@@ -365,6 +404,9 @@ local function buildEditor(aura)
         hasSection = true
         context.onChanged = function() changed("load") end
         loadTab.Build(aura, context)
+    elseif shown == TAB_ANIMATIONS then
+        context.onChanged = function() changed("animations") end
+        animationsTab.Build(aura, context)
     end
 
     host = nil
@@ -567,13 +609,13 @@ local function buildTabs(aura, scrollYs)
     -- again after, as the build can move to another tab (see disableUnusedTabs).
     -- Several edited together stay locked: each is dragged on its own.
     local unlockableID = sharedIDs == nil and editingID or nil
-    unlockForDisplayTab(tabs:GetActiveIndex() == TAB_DISPLAY and unlockableID or nil)
+    prepareForTab(unlockableID)
     -- Reset whatever happens, or an error in a build would leave every
     -- later tab click ignored; the error still surfaces.
     building = true
     local ok, problem = pcall(buildEditor, aura)
     building = false
-    unlockForDisplayTab(tabs:GetActiveIndex() == TAB_DISPLAY and unlockableID or nil)
+    prepareForTab(unlockableID)
 
     if not ok then
         error(problem, 0)
@@ -624,7 +666,7 @@ local function build(keepScroll)
     local aura = editingID ~= nil and auraStore.Get(editingID) or nil
     if aura == nil then
         editingID = nil
-        unlockForDisplayTab(nil)
+        prepareForTab(nil)
         iconPicker.Close()
         showHomePage()
         return
@@ -680,6 +722,12 @@ end
 ---@param editorHandlers EditorHandlers
 function auraEditor.Init(editorHandlers)
     handlers = editorHandlers
+end
+
+--- Sets what the Animations tab asks of the aura manager to preview animations.
+---@param preview AnimationPreview
+function auraEditor.SetAnimationPreview(preview)
+    animationPreview = preview
 end
 
 --- Sets where the editor builds: a layer in the main window.
@@ -781,13 +829,14 @@ function auraEditor.OnAuraMoved(auraID)
 end
 
 --- Drops the editor, e.g. when the main window closes or on logout. The
---- aura being edited is locked, or it would keep catching clicks.
+--- aura being edited is locked, or it would keep catching clicks, and goes
+--- back to its load and hide options.
 function auraEditor.Unmount()
     destroyContents()
     parent = nil
     editingID, sharedIDs = nil, nil
     triggerTab.Forget()
-    unlockForDisplayTab(nil)
+    prepareForTab(nil)
 end
 
 return auraEditor
