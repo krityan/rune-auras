@@ -71,7 +71,7 @@ local function buildEvent(view, aura, event, edit, preview)
     end
 
     numberInput.Add(view, {
-        label = "Duration (milliseconds)",
+        label = "Duration (ms)",
         value = setting.durationMs,
         min = animations.MIN_MS,
         max = animations.MAX_MS,

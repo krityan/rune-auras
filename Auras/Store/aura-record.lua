@@ -36,6 +36,7 @@
 ---@field conditions Condition[]? Display changes made while checks pass.
 ---@field load AuraLoad? What decides whether it loads at all; nil: always.
 ---@field animations table<AuraEventID, AnimationSetting>? What it plays when each event happens; nil when it plays none. Groups have none.
+---@field sounds table<AuraEventID, SoundSetting>? The game sound it plays when each event happens; nil when it plays none. Groups have none.
 ---@field group integer? Parent group's id; nil at the top level.
 ---@field width number? From the display type's defaults; groups have none.
 ---@field height number?
@@ -48,6 +49,7 @@
 
 local anchors = require("Auras/Helpers/anchors")
 local animations = require("Auras/Registries/animations")
+local sounds = require("Auras/Registries/sounds")
 local conditions = require("Auras/Registries/conditions")
 local dataSources = require("Auras/Registries/data-sources")
 local displayTypes = require("Auras/Registries/display-types")
@@ -204,7 +206,7 @@ local function updateCheckTypes(aura)
     end
 end
 
---- Drops an aura's empty condition list, animations and load tables, so an
+--- Drops an aura's empty condition list, animations, sounds and load tables, so an
 --- aura with none saves and exports no empty tables. Unticked load options
 --- keep their value (ticking one again brings back what was picked), so
 --- they stay.
@@ -216,6 +218,10 @@ function auraRecord.Tidy(aura)
 
     if aura.animations ~= nil and next(aura.animations) == nil then
         aura.animations = nil
+    end
+
+    if aura.sounds ~= nil and next(aura.sounds) == nil then
+        aura.sounds = nil
     end
 
     if aura.sourceOptions ~= nil and next(aura.sourceOptions) == nil then
@@ -569,6 +575,11 @@ local function loadField(key, value)
         return convertAnimations(value, DECODE)
     end
 
+    -- Sound settings are small numbers and plain strings: checked, but not converted.
+    if key == "sounds" then
+        return sounds.Clean(value)
+    end
+
     if isColourKey(key) then
         return decodeColour(value)
     end
@@ -656,6 +667,8 @@ function auraRecord.ToSaved(aura)
             copy[key] = auraRecord.CopySourceOptions(value)
         elseif key == "animations" then
             copy[key] = convertAnimations(value, ENCODE)
+        elseif key == "sounds" then
+            copy[key] = sounds.Clean(value)
         else
             copy[key] = isColourKey(key) and encodeColour(value) or value
         end

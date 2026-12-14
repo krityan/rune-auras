@@ -4,6 +4,7 @@
 
 local auraEvents = require("Auras/Registries/aura-events")
 local dataSources = require("Auras/Registries/data-sources")
+local gameClock = require("GameData/Trackers/game-clock")
 
 local eventDetection = {}
 
@@ -20,6 +21,11 @@ local eventDetection = {}
 local states = setmetatable({}, { __mode = "k" })
 ---@type table<integer, boolean> Aura id to whether it was showing when last drawn, kept when its display is made again, so remaking one isn't an Appear.
 local visibleStates = {}
+---@type table<integer, integer> Aura id to the last Logic tick a change of its showing is adopted without an event (see AdoptNextVisibility).
+local adoptUntilTicks = {}
+-- How long, in Logic ticks, a change of showing the editor causes can take
+-- to come: a load or unload follows on the next step.
+local ADOPT_WINDOW_TICKS = 5
 -- Set once the player's values have been drawn: what shows before then
 -- (logging in, the plugin loading) isn't an event.
 local isReady = false
@@ -119,7 +125,16 @@ local function detectVisibilityEvent(entry)
         wasVisible = not isReady and isVisible
     end
 
-    if isVisible ~= wasVisible then
+    if isVisible == wasVisible then
+        return
+    end
+
+    local adoptUntil = adoptUntilTicks[auraID]
+    adoptUntilTicks[auraID] = nil
+
+    local tick = gameClock.LogicTick()
+    local isAdopted = adoptUntil ~= nil and tick ~= nil and tick <= adoptUntil
+    if not isAdopted then
         fire(entry, isVisible and "show" or "hide")
     end
 end
@@ -148,6 +163,18 @@ end
 ---@return boolean
 function eventDetection.IsReady()
     return isReady
+end
+
+--- Has an aura's next change of showing, within ADOPT_WINDOW_TICKS, pass
+--- without Appear or Disappear: one the editor causes rather than play (the
+--- Animations tab keeping the aura shown, and letting it go). Passing the
+--- window, it lapses.
+---@param auraID integer
+function eventDetection.AdoptNextVisibility(auraID)
+    local tick = gameClock.LogicTick()
+    if tick ~= nil then
+        adoptUntilTicks[auraID] = tick + ADOPT_WINDOW_TICKS
+    end
 end
 
 --- Fires Disappear for a mounted aura about to be unmounted, if it was

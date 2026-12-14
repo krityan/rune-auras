@@ -162,7 +162,7 @@ function auraStore.Duplicate(auraID, width, height, areaWidth, areaHeight)
     end
 
     local original = storedAuras.List()[index]
-    -- A deep copy: conditions, texts, load and animations are nested tables.
+    -- A deep copy: conditions, texts, load, animations and sounds are nested tables.
     local copy = conditions.Copy(original)
     copy.id = storedAuras.TakeID()
     copy.name = auraRecord.CopyName(original.name)

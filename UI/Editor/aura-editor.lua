@@ -1,7 +1,7 @@
 -- The aura editor: the right of the main window, editing the selected aura
--- in tabs (Display, Trigger, Conditions, Load, Animations; each a separate
--- file) under its header (editor-header), with flat collapsible sections and
--- aligned form rows.
+-- in tabs (Display, Trigger, Conditions, Load, Animations, Sounds; each a
+-- separate file) under its header (editor-header), with flat collapsible
+-- sections and aligned form rows.
 
 local auraStore = require("Auras/Store/aura-store")
 local rectangles = require("Auras/Displays/Parts/rectangles")
@@ -18,6 +18,7 @@ local triggerTab = require("UI/Editor/trigger-tab")
 local conditionsTab = require("UI/Editor/conditions-tab")
 local loadTab = require("UI/Editor/load-tab")
 local animationsTab = require("UI/Editor/animations-tab")
+local soundsTab = require("UI/Editor/sounds-tab")
 local homePage = require("UI/Editor/home-page")
 local displayTypes = require("Auras/Registries/display-types")
 local iconPicker = require("UI/Windows/icon-picker")
@@ -111,13 +112,14 @@ local HOME_FALLBACK_WIDTH = 300
 local SHORT_HOME_TEXT = "Select an aura on the left to edit it, or make one with New."
 local SHORT_HOME_HEIGHT, SHORT_HOME_LINES = 48, 2
 -- The tabs, in order.
-local TAB_DISPLAY, TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD, TAB_ANIMATIONS = 1, 2, 3, 4, 5
+local TAB_DISPLAY, TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD, TAB_ANIMATIONS, TAB_SOUNDS = 1, 2, 3, 4, 5, 6
 local TABS = {
     { text = "Display" },
     { text = "Data" },
     { text = "Conditions" },
     { text = "Load" },
     { text = "Animations" },
+    { text = "Sounds" },
 }
 
 --- What the Animations tab asks of the aura manager (see SetAnimationPreview).
@@ -308,14 +310,14 @@ local function section(sectionID, title, build, buttons)
 end
 
 --- Disables the tabs an aura doesn't have. Groups only move what's in them:
---- no data, so no trigger, no conditions and no animations. Disabling the
+--- no data, so no trigger, no conditions, no animations and no sounds. Disabling the
 --- open tab moves to another (see `building`).
 ---@param aura Aura
 ---@param typeEditor TypeEditor
 local function disableUnusedTabs(aura, typeEditor)
     -- Several together share only Display settings.
     if sharedIDs ~= nil then
-        for _, index in ipairs({ TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD, TAB_ANIMATIONS }) do
+        for _, index in ipairs({ TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD, TAB_ANIMATIONS, TAB_SOUNDS }) do
             tabs:SetDisabled(index, true)
             tabs:SetTabTooltip(index, "Select one aura to edit this")
         end
@@ -333,6 +335,8 @@ local function disableUnusedTabs(aura, typeEditor)
         tabs:SetTabTooltip(TAB_CONDITIONS, "Groups have no conditions")
         tabs:SetDisabled(TAB_ANIMATIONS, true)
         tabs:SetTabTooltip(TAB_ANIMATIONS, "Groups have no animations")
+        tabs:SetDisabled(TAB_SOUNDS, true)
+        tabs:SetTabTooltip(TAB_SOUNDS, "Groups have no sounds")
     end
 end
 
@@ -407,6 +411,9 @@ local function buildEditor(aura)
     elseif shown == TAB_ANIMATIONS then
         context.onChanged = function() changed("animations") end
         animationsTab.Build(aura, context)
+    elseif shown == TAB_SOUNDS then
+        context.onChanged = function() changed("sounds") end
+        soundsTab.Build(aura, context)
     end
 
     host = nil

@@ -1087,6 +1087,16 @@ function auraManager.ShowForPreview(auraID)
         return
     end
 
+    -- Showing or letting go of an aura here isn't it appearing or
+    -- disappearing in play, so it plays no animation or sound.
+    if previewShownID ~= nil then
+        eventDetection.AdoptNextVisibility(previewShownID)
+    end
+
+    if auraID ~= nil then
+        eventDetection.AdoptNextVisibility(auraID)
+    end
+
     previewShownID = auraID
     loadCandidatesStale = true
     dirty = true
