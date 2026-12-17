@@ -7,12 +7,14 @@ local gameClock = require("GameData/Trackers/game-clock")
 
 local actionBar = {}
 
--- Each bar's slots are <bar>GRAPHIC_<n> (the icon) and <bar>TEXT_<n> (the
--- keybind): the main bar, then the additional bars 2 to 5, in the order an
--- ability's first slot is picked.
+-- Each bar's slots are <bar>GRAPHIC_<n> (the icon), <bar>TEXT_<n> (the
+-- keybind) and <bar>QUEUE_ANIM_<n> (the layer the game draws its queue
+-- effect in): the main bar, then the additional bars 2 to 5, in the order
+-- an ability's first slot is picked.
 local BARS = { "TOPLEVEL_V2_COMBAT_BAR__", "TOPLEVEL_V2_COMBAT_BAR2__", "TOPLEVEL_V2_COMBAT_BAR3__",
     "TOPLEVEL_V2_COMBAT_BAR4__", "TOPLEVEL_V2_COMBAT_BAR5__" }
 local SLOTS = 14
+actionBar.BAR_COUNT, actionBar.SLOT_COUNT = #BARS, SLOTS
 -- The tint of an icon the game shows as unusable; usable ones are untinted.
 local DIMMED_RGB = 0x333333
 -- How often (in Logic ticks) the bars' icons are read again while asked.
@@ -24,6 +26,7 @@ local READ_TICKS = 10
 ---@class ActionBarSlotNames
 ---@field icon string
 ---@field keybind string
+---@field queue string
 
 ---@type ActionBarSlotNames[]? Every slot, in bar then slot order, built once.
 local slotNames = nil
@@ -48,7 +51,11 @@ local function names()
 
         for _, bar in ipairs(BARS) do
             for slot = 1, SLOTS do
-                slotNames[#slotNames + 1] = { icon = bar .. "GRAPHIC_" .. slot, keybind = bar .. "TEXT_" .. slot }
+                slotNames[#slotNames + 1] = {
+                    icon = bar .. "GRAPHIC_" .. slot,
+                    keybind = bar .. "TEXT_" .. slot,
+                    queue = bar .. "QUEUE_ANIM_" .. slot,
+                }
             end
         end
     end
@@ -198,6 +205,31 @@ function actionBar.EachSpriteBoundTo(keybind, visit)
             visit(sprite)
         end
     end
+end
+
+--- A slot's place on the action bars, as the functions here take it.
+---@param bar integer 1 for the main bar, 2 to BAR_COUNT for the additional bars.
+---@param slot integer 1 to SLOT_COUNT.
+---@return integer index
+function actionBar.SlotIndex(bar, slot)
+    return (bar - 1) * SLOTS + slot
+end
+
+--- The ability icon a slot shows (see readBars).
+---@param index integer A slot's place (see SlotIndex).
+---@return integer? sprite nil for a slot without an ability, or on a bar that isn't shown.
+function actionBar.SpriteIn(index)
+    refresh()
+    return spriteBySlot[index]
+end
+
+--- The layer a slot's queue effect is drawn in, which shows while an
+--- ability in it is queued and until the effect has faded once it fires.
+---@param index integer A slot's place (see SlotIndex).
+---@return userdata? layer nil if it can't be found.
+function actionBar.QueueLayer(index)
+    local slot = names()[index]
+    return slot and component(slot.queue)
 end
 
 --- Forgets the last read, on leaving the game.

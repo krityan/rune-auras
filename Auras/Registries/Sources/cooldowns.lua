@@ -6,6 +6,7 @@ local abilityCatalogue = require("GameData/Catalogues/ability-catalogue")
 local abilityCooldowns = require("GameData/Trackers/ability-cooldowns")
 local abilityUses = require("GameData/Trackers/ability-uses")
 local abilityPresses = require("GameData/Trackers/ability-presses")
+local abilityQueue = require("GameData/Trackers/ability-queue")
 local actionBar = require("GameData/Trackers/action-bar")
 
 local cooldowns = {}
@@ -195,6 +196,7 @@ function cooldowns.Build()
             keybind = function() return actionBar.Keybind(icons) end,
             uses = usesReader(ability.key),
             presses = function() return abilityPresses.Count(icons) end,
+            queueEffect = function() return abilityQueue.Effect(icons) end,
             isLastCountdown = function() return abilityCooldowns.IsLastCharge(varBase) end,
         }
     end

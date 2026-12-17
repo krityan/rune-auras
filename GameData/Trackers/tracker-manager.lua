@@ -4,6 +4,7 @@
 local abilityCooldowns = require("GameData/Trackers/ability-cooldowns")
 local abilityUses = require("GameData/Trackers/ability-uses")
 local abilityPresses = require("GameData/Trackers/ability-presses")
+local abilityQueue = require("GameData/Trackers/ability-queue")
 local actionBar = require("GameData/Trackers/action-bar")
 local activeBuffs = require("GameData/Trackers/active-buffs")
 local autocast = require("GameData/Trackers/autocast")
@@ -32,6 +33,7 @@ local TRACKERS = {
     abilityCooldowns,
     abilityUses,
     abilityPresses,
+    abilityQueue,
     extraAction,
     playerTarget,
     targetDebuffs,

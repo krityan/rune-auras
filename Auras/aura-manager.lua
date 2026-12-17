@@ -991,6 +991,15 @@ local function drawEntry(entry)
         reportDrawFailure(problem)
     end
 
+    if entry.aura.showQueued == true and display.SetQueueEffect ~= nil then
+        local alpha, rotation = dataSources.QueueEffect(sourceID)
+        ok, problem = pcall(display.SetQueueEffect, display, alpha, rotation)
+
+        if not ok then
+            reportDrawFailure(problem)
+        end
+    end
+
     if isPlaced(display) then
         updateEvents(entry, sourceID, curr, unrounded)
     end

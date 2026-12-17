@@ -17,6 +17,7 @@
 ---@field hideWhileInactive boolean Hide a buff's icon while it's inactive.
 ---@field hideWhileActive boolean Hide a buff's icon while it's active, e.g. to only show a missing buff.
 ---@field showActiveBelow number With hideWhileActive, show again once the time left drops to this many seconds (0: stays hidden).
+---@field showQueued boolean For an ability, show the action bar's queue effect over the icon while it's queued.
 ---@field desaturate boolean? Set only by a condition: greyed whatever the value.
 ---@field iconSprite integer A sprite shown in place of the source's icon (one the icon catalogue offers); SOURCE_ICON for none.
 ---@field iconItem integer An item whose icon is shown in place of the source's icon; SOURCE_ICON for none. Wins over iconSprite.
@@ -47,6 +48,7 @@ iconOptions.defaults = {
     hideWhileInactive = false,
     hideWhileActive = false,
     showActiveBelow = 0,
+    showQueued = false,
     iconSprite = iconOptions.SOURCE_ICON,
     iconItem = iconOptions.SOURCE_ICON,
 }

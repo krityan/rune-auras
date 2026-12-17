@@ -467,6 +467,21 @@ local function isShown(component) return component.visibleGlobal end
 ---@return boolean? shown nil if it can't be read.
 function gameApi.IsShown(component) return (Read("an interface component's visibility", isShown, component)) end
 
+local function alpha(component) return component.alpha end
+
+--- A game interface component's opacity.
+---@param component userdata
+---@return number? alpha 0 (invisible) to 1; nil if it can't be read.
+function gameApi.Alpha(component) return (Read("an interface component's opacity", alpha, component)) end
+
+local function spriteRotation(component) return component.rotationDegrees end
+
+--- A game interface sprite's rotation. Its rotationDegrees reads in turns
+--- (0 to 1), though setting it takes degrees.
+---@param component userdata
+---@return number? turns nil if it can't be read.
+function gameApi.SpriteRotation(component) return (Read("an interface sprite's rotation", spriteRotation, component)) end
+
 local function associatedObjectID(component) return component.associatedObjectID end
 
 --- The item a game interface's sprite component shows in place of a sprite.

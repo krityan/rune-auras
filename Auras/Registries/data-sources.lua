@@ -48,6 +48,7 @@ local dataSources = {}
 ---@field uses (fun(): integer)? For an ability the game names when it's used, how many times it's been used this session, going up by one each use (see Uses).
 ---@field isLastCountdown (fun(): boolean)? For a timed source whose countdown can be followed by another before it ends (an ability with a second charge), whether the one running is the last; nil when it always is.
 ---@field presses (fun(): integer)? For an ability, how many times a key it's bound to on the action bars has been pressed this session, going up with each press (see Presses).
+---@field queueEffect (fun(): number?, number?)? For an ability, how the game's queue effect over its action bar slot looks now (see QueueEffect).
 
 --- A group of a data type's sources, picked before the source.
 ---@class DataCategory
@@ -460,6 +461,20 @@ function dataSources.Presses(sourceID)
     end
 
     return source.presses()
+end
+
+--- How the game's queue effect over a source's ability's action bar slot
+--- looks now: shown while it's queued, and fading once it fires.
+---@param sourceID string?
+---@return number? alpha 0 to 1; nil while it shows none, or for a source that isn't for an ability.
+---@return number? rotation Its arc's, in turns (0 to 1).
+function dataSources.QueueEffect(sourceID)
+    local source = dataSources.Get(sourceID)
+    if source == nil or source.queueEffect == nil then
+        return nil, nil
+    end
+
+    return source.queueEffect()
 end
 
 --- A source's ability's keybind: its first slot's on the action bars, the
