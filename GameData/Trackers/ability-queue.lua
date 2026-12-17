@@ -1,7 +1,6 @@
 -- The ability queued on the action bars, and how the game's queue effect
--- over its slot looks now: a ring and a turning arc that fade in when it's
--- queued and out once it fires. An aura copies them to look the same. Read
--- when asked, once a Logic tick.
+-- over its slot looks now (a ring and a turning arc that fade in when it's
+-- queued and out once it fires), for an aura to copy.
 
 local actionBar = require("GameData/Trackers/action-bar")
 local gameApi = require("GameData/game-api")
@@ -11,13 +10,11 @@ local varChanges = require("GameData/Trackers/var-changes")
 local abilityQueue = {}
 
 local LISTENER_ID = "runeAuras_abilityQueue"
--- The queued ability's action bar slot, counted from 1; 0 with none. The bar
--- it's on is in another var, but numbered the game's own way, so it's found
--- from the slot's queue layer instead.
+-- The queued ability's action bar slot, counted from 1; 0 with none.
 local QUEUED_SLOT_VAR = "COMBATV2_QUEUED_SLOT"
 local NONE = 0
 -- The sprites of the game's queue effect: the turning arc, and the still
--- ring under it. Both fade together.
+-- ring under it.
 abilityQueue.ARC_SPRITE = 18967
 abilityQueue.RING_SPRITE = 18968
 
@@ -39,11 +36,12 @@ local isSearching = true
 -- What the visitor found in a queue layer: the arc's opacity and rotation.
 local foundAlpha, foundRotation = nil, nil
 
---- Notes the arc's opacity and rotation, among a queue layer's sprites.
---- Shared by every walk, so reading makes no closures.
+--- Notes the arc's opacity and rotation, among a queue layer's sprites:
+--- the ring fades with it, so the arc's opacity is the effect's. Shared by
+--- every walk, so reading makes no closures.
 ---@param child userdata
 ---@return boolean stop True once found.
-local function visit(child)
+local function noteArc(child)
     if gameApi.SpriteID(child) ~= abilityQueue.ARC_SPRITE then
         return false
     end
@@ -77,9 +75,10 @@ local function effectIn(index)
 end
 
 --- Starts following the queued slot's effect, once the queued slot changes:
---- every layer for that slot number newly shown, on whichever bar. The same
---- slot on another bar can still be showing as its effect fades out, so
---- it's followed already rather than taken for the new one. Looks again each
+--- every layer for that slot number newly shown, on whichever bar, as the
+--- var naming the bar numbers bars the game's own way. The same slot on
+--- another bar can still be showing as its effect fades out, so it's
+--- followed already rather than taken for the new one. Looks again each
 --- time until the new one shows.
 local function followQueuedSlot()
     if not isSearching then
@@ -116,7 +115,7 @@ local function readEffects()
         foundAlpha, foundRotation = nil, nil
 
         if layer ~= nil and gameApi.IsShown(layer) then
-            gameApi.EachDynamicChild(layer, visit)
+            gameApi.EachDynamicChild(layer, noteArc)
         end
 
         if foundAlpha == nil then
@@ -149,9 +148,10 @@ function abilityQueue.Effect(sprites)
 
     local bestAlpha, bestRotation = nil, nil
     for _, effect in ipairs(effects) do
-        local shown = actionBar.SpriteIn(effect.slot)
+        local slotSprite = actionBar.SpriteIn(effect.slot)
+        local isBrighter = bestAlpha == nil or effect.alpha > bestAlpha
         for _, sprite in ipairs(sprites) do
-            if sprite == shown and (bestAlpha == nil or effect.alpha > bestAlpha) then
+            if sprite == slotSprite and isBrighter then
                 bestAlpha, bestRotation = effect.alpha, effect.rotation
             end
         end

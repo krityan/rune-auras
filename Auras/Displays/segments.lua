@@ -318,6 +318,8 @@ function Segments:Apply(aura)
     self.count, self.perRow, self.centred = layout.count, layout.perRow, layout.centred
     self.showEmpty = aura.showEmpty ~= false
     self.recharges = segmentsOptions.Recharges(dataSources.ForAura(aura))
+    self.stacksPerSegment = segmentsOptions.StacksPerSegment(aura, self.recharges)
+    self.showPartial = aura.showPartial ~= false
     self.textList = self:progressTexts(aura)
     -- Laid out on the recharging segment by the next redraw.
     self.textPart = nil
@@ -329,20 +331,22 @@ function Segments:Apply(aura)
 end
 
 --- Shows how many segments are filled: the source's stacks (for a buff) or
---- charges (for an ability), otherwise its current value, whole. For a
---- cooldown, the next charge's segment fills by how far it has recharged.
+--- charges (for an ability), otherwise its current value, whole, each
+--- segment standing for stacksPerSegment of them (with showPartial, any
+--- left over fill the next one partway). For a cooldown, the next
+--- charge's segment fills by how far it has recharged.
 ---@param curr number?
 ---@param max number?
 ---@param fillCurr number? The unrounded time left, for a smooth fill.
 ---@param stacks number?
 function Segments:SetValue(curr, max, fillCurr, stacks)
-    local filled = stacks
-    if filled == nil and curr ~= nil then
-        filled = math.floor(curr)
+    local stackCount = stacks
+    if stackCount == nil and curr ~= nil then
+        stackCount = math.floor(curr)
     end
 
-    filled = math.max(0, filled or 0)
-    local progress = nil
+    stackCount = math.max(0, stackCount or 0)
+    local filled, progress = segmentsOptions.FilledSegments(stackCount, self.stacksPerSegment, self.showPartial)
     local isRecharging = self.recharges and curr ~= nil and curr > 0 and max ~= nil and max > 0
     if isRecharging then
         progress = clamp(1 - (fillCurr or curr) / max, 0, 1)

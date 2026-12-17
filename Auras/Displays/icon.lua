@@ -491,7 +491,7 @@ function Icon:Apply(aura)
     self.showQueued = aura.showQueued == true
 
     if not self.showQueued then
-        self:SetQueueEffect(nil, nil)
+        self:hideQueueEffect()
     end
 
     self:setMovable(aura.unlocked)
@@ -892,18 +892,25 @@ end
 ---@param rotation number? The game's arc's, in turns (0 to 1).
 function Icon:SetQueueEffect(alpha, rotation)
     local shown = self.showQueued and alpha ~= nil and alpha > 0
-    if shown then
-        self:ensureQueueParts()
+    if not shown then
+        self:hideQueueEffect()
+        return
     end
 
+    self:ensureQueueParts()
     self:showPart(self.queueRing, shown)
     self:showPart(self.queueArc, shown)
+    self.queueRing.alpha, self.queueArc.alpha = alpha, alpha
+    -- Set in degrees, though the game's own sprite reads back in turns.
+    self.queueArc.rotationDegrees = (rotation or 0) * DEGREES_PER_TURN
+end
 
-    if shown then
-        self.queueRing.alpha, self.queueArc.alpha = alpha, alpha
-        -- Set in degrees, though the game's own sprite reads back in turns.
-        self.queueArc.rotationDegrees = (rotation or 0) * DEGREES_PER_TURN
-    end
+--- Hides the queue effect, if it was ever shown.
+---@private
+function Icon:hideQueueEffect()
+    local shown = false
+    self:showPart(self.queueRing, shown)
+    self:showPart(self.queueArc, shown)
 end
 
 --- Destroys the icon and everything in it.
