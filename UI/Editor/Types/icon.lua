@@ -253,6 +253,15 @@ function iconEditor.state(view, aura, update)
         }
     end
 
+    if source ~= nil and source.queueEffect ~= nil then
+        options[#options + 1] = {
+            text = "Show when queued",
+            value = "showQueued",
+            selected = aura.showQueued == true,
+            tooltip = "The action bar's spinning effect, while the ability is queued",
+        }
+    end
+
     view:AddCheckboxButton(options, {
         onChange = function(_, _, value, selected)
             update(value, selected == true)

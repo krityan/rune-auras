@@ -393,6 +393,27 @@ function abilityCooldowns.GetNextCharge(varBase)
     return secondRemaining, secondTotal, secondUnrounded
 end
 
+--- Whether the cooldown GetNextCharge times is the last before the ability
+--- is fully ready. It isn't only for an ability with a second charge whose
+--- base cooldown runs while the second charge will still be recharging
+--- after it.
+---@param varBase string
+---@return boolean
+function abilityCooldowns.IsLastCharge(varBase)
+    local secondVar = SECOND_CHARGES[varBase]
+    if not twoCharges:Contains(varBase) or secondVar == nil then
+        return true
+    end
+
+    local remaining = abilityCooldowns.GetCooldown(varBase)
+    if remaining == nil or remaining <= 0 then
+        return true
+    end
+
+    local secondRemaining = abilityCooldowns.GetCooldown(secondVar)
+    return secondRemaining == nil or secondRemaining <= remaining
+end
+
 --- Whether a var is a cooldown's _START or _END. This runs for every var
 --- change in the game, so it sticks to plain-text finds (no patterns, and no
 --- new strings) and leaves most names after one.

@@ -3,6 +3,7 @@
 -- root, not in it, as a layer clips what's in it (see Placed.overlay).
 
 local anchors = require("Auras/Helpers/anchors")
+local fading = require("Auras/Displays/Parts/fading")
 local fontCatalogue = require("GameData/Catalogues/font-catalogue")
 local textTemplate = require("Auras/Helpers/text-template")
 
@@ -28,6 +29,7 @@ local textTemplate = require("Auras/Helpers/text-template")
 ---@field width number The box's size.
 ---@field height number
 ---@field hidden boolean
+---@field fade FadeState? What fading did to the texts; made with the first fade.
 ---@field nodes DrawnTextNode[] The shown nodes, in order.
 ---@field components userdata[] Made as needed and kept, so Apply (every edit and condition change) only restyles them.
 local TextNodes = {}
@@ -198,6 +200,13 @@ function TextNodes:SetHidden(hidden)
     if self.layer ~= nil then
         self.layer.hidden = hidden
     end
+end
+
+--- Fades the texts with the display (see fading).
+---@param alpha number 0 (invisible) to 1.
+function TextNodes:SetAlpha(alpha)
+    self.fade = self.fade or fading.NewState()
+    fading.Apply(self.layer, self.fade, alpha)
 end
 
 --- Brings the texts in front of everything in the parent so far: called

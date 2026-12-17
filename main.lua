@@ -7,6 +7,9 @@ local EVENT_ID = "runeAuras"
 local trackerManager = require("GameData/Trackers/tracker-manager")
 local auraStore = require("Auras/Store/aura-store")
 local auraManager = require("Auras/aura-manager")
+-- Required for its effect: it starts playing auras' sounds for their events.
+require("Auras/aura-sounds")
+local soundCatalogue = require("GameData/Catalogues/sound-catalogue")
 local dragFollow = require("Auras/Displays/Parts/drag-follow")
 local sourceSync = require("Auras/source-sync")
 local auraEditor = require("UI/Editor/aura-editor")
@@ -21,6 +24,7 @@ auraPanel.Init({
     screenSize = auraManager.ScreenSize,
 })
 auraManager.SetOnAuraMoved(auraEditor.OnAuraMoved)
+auraEditor.SetAnimationPreview({ play = auraManager.PreviewAnimation, show = auraManager.ShowForPreview })
 
 --- Re-applies the auras reading changed sources and updates the main
 --- window's list icons and source pickers.
@@ -90,6 +94,7 @@ end)
 --- everything drawn.
 function PluginShutdown()
     sourceSync.Stop()
+    soundCatalogue.Stop()
     trackerManager.Stop()
     Event.Draw.Unsubscribe(EVENT_ID)
     Event.GameStateChanged.Unsubscribe(EVENT_ID)

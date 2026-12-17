@@ -96,7 +96,8 @@ function DynamicGroup:Layout(displays, count)
             x, y = acrossStart, alongStart
         end
 
-        if display.root.x ~= x or display.root.y ~= y then
+        local placedX, placedY = display:Position()
+        if placedX ~= x or placedY ~= y then
             moved = true
         end
 

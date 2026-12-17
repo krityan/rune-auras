@@ -10,6 +10,7 @@ local gameClock = require("GameData/Trackers/game-clock")
 local TextNodes = require("Auras/Displays/Parts/text-nodes")
 local gameApi = require("GameData/game-api")
 local SourceIcon = require("Auras/Displays/Parts/source-icon")
+local abilityQueue = require("GameData/Trackers/ability-queue")
 local maths = require("Auras/Helpers/maths")
 local rectangles = require("Auras/Displays/Parts/rectangles")
 local iconOptions = require("Auras/Displays/Options/icon")
@@ -31,6 +32,10 @@ local defaults = iconOptions.defaults
 ---@field chosenItem integer? The item chosen in place of the source's icon.
 ---@field radial userdata?
 ---@field wipe userdata?
+---@field queueRing userdata? The queue effect's still ring (see SetQueueEffect), made when it first shows.
+---@field queueArc userdata? The queue effect's turning arc, over the ring.
+---@field hasArcImage boolean? Whether the arc has its image yet (see ensureQueueParts).
+---@field showQueued boolean Whether it shows the queue effect (IconOptions.showQueued).
 ---@field texts TextNodes
 local Icon = {}
 Icon.__index = Icon
@@ -72,6 +77,10 @@ local RADIAL_BY_HAND_END = 1
 local EMPTY_TEXT = ""
 -- Shown for a source with no icon of either kind.
 local PLACEHOLDER_SPRITE = gameApi.Sprite("RS3_ICON_INFO_21PX_2")
+local DEGREES_PER_TURN = 360
+-- The queue effect's arc image: a copy of the game's arc sprite with each
+-- pixel's light as its opacity.
+local QUEUE_ARC_FOLDER, QUEUE_ARC_IMAGE = "QueueEffect", "glow_" .. abilityQueue.ARC_SPRITE
 
 --- Two 0xRRGGBBAA colours multiplied channel by channel, so a darkened icon
 --- keeps its tint.
@@ -197,7 +206,8 @@ end
 
 -- How each optional part is made: the grey copy (shown instead of the icon
 -- while dimmed, when there is one), an item icon's sprite, then the
--- radial and the wipe over them.
+-- radial and the wipe over them, and the queue effect's ring and arc over
+-- everything, as on the action bar.
 local PARTS = {
     greySprite = newHiddenSprite,
     objectSprite = function(root)
@@ -216,11 +226,13 @@ local PARTS = {
         wipe.hidden = true
         return wipe
     end,
+    queueRing = newHiddenSprite,
+    queueArc = newHiddenSprite,
 }
 -- Stacking order, bottom first.
-local PART_ORDER = { "greySprite", "objectSprite", "radial", "wipe" }
+local PART_ORDER = { "greySprite", "objectSprite", "radial", "wipe", "queueRing", "queueArc" }
 -- The parts that cover the icon inside the border.
-local ICON_COVERING_PARTS = { "greySprite", "objectSprite", "radial" }
+local ICON_COVERING_PARTS = { "greySprite", "objectSprite", "radial", "queueRing", "queueArc" }
 local COVERS_ICON = {}
 for _, name in ipairs(ICON_COVERING_PARTS) do
     COVERS_ICON[name] = true
@@ -476,6 +488,11 @@ function Icon:Apply(aura)
     self.hideWhileInactive = aura.hideWhileInactive == true
     self.hideWhileActive = aura.hideWhileActive == true
     self.showActiveBelow = tonumber(aura.showActiveBelow) or 0
+    self.showQueued = aura.showQueued == true
+
+    if not self.showQueued then
+        self:hideQueueEffect()
+    end
 
     self:setMovable(aura.unlocked)
     -- Coloured by applyDimmed, which the redraw calls.
@@ -844,6 +861,56 @@ function Icon:drawRadialByHand(coverRatio)
 
     self.radial.curValue = (1 - coverRatio) * RADIAL_BY_HAND_END
     self:showPart(self.radial, coverRatio > 0)
+end
+
+--- Makes the queue effect's ring and arc the first time it shows, giving
+--- each what it draws once placed: one given it while still 0 by 0 can draw
+--- nothing (see coverIcon). The ring is the game's sprite, which the game
+--- draws with ordinary transparency too. The arc is our image: the game
+--- draws its arc so it only adds light, which plugins can't, and its own
+--- sprite drawn with ordinary transparency looks dull. The client may not
+--- have found the image yet, so it's tried again each time until it has.
+---@private
+function Icon:ensureQueueParts()
+    if self.queueRing == nil then
+        SourceIcon.ShowSprite(self:ensurePart("queueRing"), abilityQueue.RING_SPRITE)
+    end
+
+    if not self.hasArcImage then
+        local arc = self:ensurePart("queueArc")
+        local image = gameApi.ResourceImage(QUEUE_ARC_FOLDER, QUEUE_ARC_IMAGE)
+        self.hasArcImage = image ~= nil and pcall(setSpriteImage, arc, image)
+    end
+end
+
+--- Draws the action bar's queue effect over the icon as the game shows it
+--- over the ability's slot (see abilityQueue.Effect), or hides it: the
+--- game's ring, drawn as the game draws it (its dark shading shows), and
+--- the arc turning over it, so the shading doesn't dull it. Does nothing
+--- unless the aura shows it (IconOptions.showQueued).
+---@param alpha number? 0 to 1; nil or 0 hides it.
+---@param rotation number? The game's arc's, in turns (0 to 1).
+function Icon:SetQueueEffect(alpha, rotation)
+    local shown = self.showQueued and alpha ~= nil and alpha > 0
+    if not shown then
+        self:hideQueueEffect()
+        return
+    end
+
+    self:ensureQueueParts()
+    self:showPart(self.queueRing, shown)
+    self:showPart(self.queueArc, shown)
+    self.queueRing.alpha, self.queueArc.alpha = alpha, alpha
+    -- Set in degrees, though the game's own sprite reads back in turns.
+    self.queueArc.rotationDegrees = (rotation or 0) * DEGREES_PER_TURN
+end
+
+--- Hides the queue effect, if it was ever shown.
+---@private
+function Icon:hideQueueEffect()
+    local shown = false
+    self:showPart(self.queueRing, shown)
+    self:showPart(self.queueArc, shown)
 end
 
 --- Destroys the icon and everything in it.

@@ -3,6 +3,7 @@
 -- text is untrusted: it's only parsed, never run, and every field is checked.
 
 local auraStore = require("Auras/Store/aura-store")
+local sounds = require("Auras/Registries/sounds")
 local base64 = require("Auras/Sharing/base64")
 local json = require("Auras/Sharing/json")
 local lzw = require("Auras/Sharing/lzw")
@@ -70,6 +71,7 @@ local FIELDS = {
     textColour = "string", textFont = "string", textSize = "number", textTemplate = "string",
     timeFormat = "string", decimalsBelow = "number", bareSeconds = "boolean", fullTicks = "boolean",
     percentDecimals = "number", conditions = "table", texts = "table", load = "table", sourceOptions = "table",
+    animations = "table", sounds = "table",
     -- An Icon's, from before each text node had one: loading gives its
     -- nodes it (see auraTexts.MoveHideWhenReady).
     hideTextWhenReady = "boolean",
@@ -111,7 +113,8 @@ local KEYS = {
     "swipeAnticlockwise", "showProgressText", "fillStyle", "fillAnticlockwise", "wipeDirection",
     "sourceOptions", "hideWithoutSpecial", "rememberSpecial", "percentDecimals",
     "hideWhenReady", "timeFormat", "bareSeconds", "fullTicks", "iconSprite", "iconItem", "hands", "number",
-    "fillDirection",
+    "fillDirection", "animations", "durationMs", "side", "count", "sounds", "sound", "channel", "volume",
+    "showQueued", "stacksPerSegment", "showPartial", "endTiming",
 }
 local LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 -- Field name to its code, and code to its name.
@@ -149,6 +152,7 @@ end
 -- Fields with no default that sharing keeps whenever they're set.
 local ALWAYS_KEPT = {
     id = true, group = true, source = true, conditions = true, texts = true, load = true, sourceOptions = true,
+    animations = true, sounds = true,
 }
 -- Fields kept even at their default: id and display say what a record is,
 -- and timeFormat that it's from after time formats, as loading migrates a
@@ -243,11 +247,7 @@ local function dropUntickedLoadOptions(record)
         end
     end
 
-    if load.checks ~= nil and #load.checks == 0 then
-        load.checks = nil
-    end
-
-    if load.options == nil and load.checks == nil then
+    if load.options == nil then
         record.load = nil
     end
 end
@@ -478,10 +478,12 @@ local function cleanLines(lines)
     return result
 end
 
+--- A load as imported: only its options (an older export's custom
+--- `checks` are left out, as nothing tests them).
 ---@param value table
 ---@return AuraLoad
 local function cleanLoad(value)
-    local result = { checks = cleanList(value.checks, cleanCheck) }
+    local result = {}
     if type(value.options) == "table" then
         result.options = {}
         local count = 0
@@ -546,6 +548,8 @@ local function cleanRecord(value)
     result.texts = cleanList(value.texts, cleanTextNode)
     result.load = type(value.load) == "table" and cleanLoad(value.load) or nil
     result.sourceOptions = auraStore.CopySourceOptions(value.sourceOptions)
+    result.animations = auraStore.CopySavedAnimations(value.animations)
+    result.sounds = sounds.Clean(value.sounds)
     dropUnofferedIcon(result)
     return result
 end

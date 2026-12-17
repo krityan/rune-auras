@@ -89,6 +89,7 @@ local function structName(structID) return id.Struct.FromID(structID) end
 local function item(itemID) return config.Obj.FromID(itemID) end
 local function itemName(itemID) return config.Obj.FromID(itemID).name end
 local function itemConfigName(itemID) return id.Obj.FromID(itemID) end
+local function soundName(soundID) return id.Sound.FromID(soundID) end
 local function componentID(name) return id.Component[name] end
 local function sprite(name) return id.Sprite[name] end
 local function font(name) return id.Font[name] end
@@ -128,6 +129,30 @@ function gameApi.ItemName(itemID) return (Try(itemName, itemID)) end
 ---@param itemID integer
 ---@return string? name
 function gameApi.ItemConfigName(itemID) return (Try(itemConfigName, itemID)) end
+--- A game sound's config name by id (QUEST_BACON_PIG_MACHINE_OPERATE): sounds have no other name.
+---@param soundID integer
+---@return string? name nil if there's no such sound.
+function gameApi.SoundName(soundID) return (Try(soundName, soundID)) end
+
+--- Starts one of the game's sounds playing, not tied to a place in the world,
+--- at its bus's volume. The params' `volume` isn't set: the client plays a
+--- sound silent below 1 and at full volume from 1 up, so it can't make one
+--- quieter, and its default is full.
+---@param soundID integer
+---@param busName string An audio.AudioBus name ("SFX"): its volume setting in the game's options is how loud the sound plays, except MASTER's, which a sound played into it skips.
+local function playSound(soundID, busName)
+    local params = audio.SoundPlaybackParams.new()
+    params.audioBus = audio.AudioBus[busName]
+    local instance = audio.Play(soundID, params)
+    if instance ~= nil then
+        instance:Start()
+    end
+end
+
+--- Plays one of the game's sounds now. Logs once if the client refuses.
+---@param soundID integer
+---@param busName string An audio.AudioBus name ("SFX").
+function gameApi.PlaySound(soundID, busName) Read("the game's sound player", playSound, soundID, busName) end
 
 -- The plugin's images. Quiet: a new image only loads after a plugin refresh (prf).
 --- Finds a bundled image in its folder.
@@ -152,9 +177,10 @@ function gameApi.ResourceImage(folder, name) return (Try(resourceImage, folder, 
 ---@alias ConfigWalkType
 ---| "Struct" # id.Struct: ids come in rising order
 ---| "DBRow"  # id.DBRow
+---| "Sound"  # id.Sound
 
 -- What each walk is called in the log.
-local WALK_LABELS = { Struct = "the list of structs", DBRow = "the list of DB rows" }
+local WALK_LABELS = { Struct = "the list of structs", DBRow = "the list of DB rows", Sound = "the list of sounds" }
 
 --- A walk of every config of one type, from pairs over its id table.
 ---@class ConfigWalk
@@ -440,6 +466,21 @@ local function isShown(component) return component.visibleGlobal end
 ---@param component userdata
 ---@return boolean? shown nil if it can't be read.
 function gameApi.IsShown(component) return (Read("an interface component's visibility", isShown, component)) end
+
+local function alpha(component) return component.alpha end
+
+--- A game interface component's opacity.
+---@param component userdata
+---@return number? alpha 0 (invisible) to 1; nil if it can't be read.
+function gameApi.Alpha(component) return (Read("an interface component's opacity", alpha, component)) end
+
+local function spriteRotation(component) return component.rotationDegrees end
+
+--- A game interface sprite's rotation. Its rotationDegrees reads in turns
+--- (0 to 1), though setting it takes degrees.
+---@param component userdata
+---@return number? turns nil if it can't be read.
+function gameApi.SpriteRotation(component) return (Read("an interface sprite's rotation", spriteRotation, component)) end
 
 local function associatedObjectID(component) return component.associatedObjectID end
 

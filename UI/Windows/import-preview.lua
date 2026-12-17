@@ -129,7 +129,8 @@ local function previewAura(aura)
 end
 
 --- The values a preview shows (see SAMPLE_SHARE). A Segmented bar fills by
---- stacks, so it gets that share of its segments.
+--- stacks, so it gets the stacks that fill that share of its segments,
+--- whole ones (so partial progress doesn't change it).
 ---@param aura Aura
 ---@return number curr
 ---@return number max
@@ -137,8 +138,10 @@ end
 local function sampleValues(aura)
     if aura.display == "segments" then
         local count = segmentsOptions.RowOptions(aura)
-        local stacks = math.max(1, math.floor(count * SAMPLE_SHARE + 0.5))
-        return stacks, count, stacks
+        local recharges = segmentsOptions.Recharges(dataSources.ForAura(aura))
+        local stacksPerSegment = segmentsOptions.StacksPerSegment(aura, recharges)
+        local stacks = math.max(1, math.floor(count * SAMPLE_SHARE + 0.5)) * stacksPerSegment
+        return stacks, count * stacksPerSegment, stacks
     end
 
     local source = dataSources.ForAura(aura)

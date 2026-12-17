@@ -4,6 +4,9 @@
 
 local abilityCatalogue = require("GameData/Catalogues/ability-catalogue")
 local abilityCooldowns = require("GameData/Trackers/ability-cooldowns")
+local abilityUses = require("GameData/Trackers/ability-uses")
+local abilityPresses = require("GameData/Trackers/ability-presses")
+local abilityQueue = require("GameData/Trackers/ability-queue")
 local actionBar = require("GameData/Trackers/action-bar")
 
 local cooldowns = {}
@@ -136,6 +139,17 @@ local function barIcons(ability)
     return icons
 end
 
+--- Reads how many times an ability has been used (see DataSource.uses).
+---@param key string? The ability's key; nil for a FALLBACK ability, whose uses can't be told apart.
+---@return (fun(): integer)? reader nil without a key.
+local function usesReader(key)
+    if key == nil then
+        return nil
+    end
+
+    return function() return abilityUses.Count(key) end
+end
+
 --- Builds a cooldown source per ability, from the catalogue or FALLBACK.
 ---@return DataSource[] sources
 ---@return boolean usingCatalogue Whether they came from the ability catalogue rather than FALLBACK.
@@ -180,6 +194,10 @@ function cooldowns.Build()
             movedFrom = ability.movedFrom,
             usable = function() return actionBar.IsUsable(icons) end,
             keybind = function() return actionBar.Keybind(icons) end,
+            uses = usesReader(ability.key),
+            presses = function() return abilityPresses.Count(icons) end,
+            queueEffect = function() return abilityQueue.Effect(icons) end,
+            isLastCountdown = function() return abilityCooldowns.IsLastCharge(varBase) end,
         }
     end
 

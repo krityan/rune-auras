@@ -135,11 +135,16 @@ function segmentsEditor.size(view, aura, update)
     })
 end
 
---- The Layout section: count, wrapping, grow direction and empty segments.
+--- The Layout section: count, stacks per segment, wrapping, grow direction,
+--- empty segments and partial progress.
 ---@param view EditorView
 ---@param aura SegmentsOptions
 ---@param update fun(key: string, value: any)
 function segmentsEditor.layout(view, aura, update)
+    -- A source that recharges fills a segment a charge, so it has no
+    -- stacks per segment or partial progress.
+    local recharges = showsRecharge(aura)
+
     numberInput.Add(view, {
         label = "Segments",
         value = aura.segments or defaults.segments,
@@ -152,6 +157,18 @@ function segmentsEditor.layout(view, aura, update)
             refreshTotalRange(aura, update)
         end,
     })
+
+    if not recharges then
+        numberInput.Add(view, {
+            label = "Stacks per segment",
+            value = segmentsOptions.StacksPerSegment(aura, recharges),
+            min = 1,
+            max = limits.maxStacksPerSegment,
+            step = 1,
+            slider = true,
+            onChange = function(value) update("stacksPerSegment", value) end,
+        })
+    end
 
     numberInput.Add(view, {
         label = "Per row",
@@ -173,14 +190,24 @@ function segmentsEditor.layout(view, aura, update)
         onChange = function(growID) update("grow", growID) end,
     })
 
-    view:AddCheckboxButton({
+    local checkboxes = {
         {
             text = "Show empty segments",
             value = "showEmpty",
             selected = aura.showEmpty ~= false,
         },
-    }, {
-        onChange = function(_, _, _, selected) update("showEmpty", selected == true) end,
+    }
+    if not recharges then
+        checkboxes[#checkboxes + 1] = {
+            text = "Show partial progress",
+            value = "showPartial",
+            selected = aura.showPartial ~= false,
+            tooltip = "Fill the next segment partway with the stacks left over",
+        }
+    end
+
+    view:AddCheckboxButton(checkboxes, {
+        onChange = function(_, _, value, selected) update(value, selected == true) end,
     })
 end
 

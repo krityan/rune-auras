@@ -85,14 +85,9 @@ local AURA_SOURCE_CHOICE = "auraSource"
 local pickedCategories = setmetatable({}, { __mode = "k" })
 
 --- The data type picker's choices: the aura's source, then each type.
----@param hasAuraSource boolean false for a group, which has no source.
 ---@return Choice[]
-local function typeChoices(hasAuraSource)
-    local list = {}
-    if hasAuraSource then
-        list[1] = { id = AURA_SOURCE_CHOICE, label = "This aura's data source" }
-    end
-
+local function typeChoices()
+    local list = { { id = AURA_SOURCE_CHOICE, label = "This aura's data source" } }
     for _, dataType in ipairs(dataSources.Types()) do
         list[#list + 1] = { id = dataType.id, label = dataType.label }
     end
@@ -246,16 +241,16 @@ end
 --- and what that must be ("Value is Below 5", "State is Active").
 ---@param view EditorView
 ---@param aura Aura
----@param holder { checks: Check[] } A condition, or an aura's load.
+---@param condition Condition
 ---@param index integer
 ---@param edit EditFunction
-local function buildCheck(view, aura, holder, index, edit)
-    local check = holder.checks[index]
+local function buildCheck(view, aura, condition, index, edit)
+    local check = condition.checks[index]
 
     local dataTypeID = checkType(check)
     view:AddText({ text = "Check " .. index, marginTop = ITEM_GAP, label = true })
 
-    addComboBeside(view, typeChoices(not auraStore.IsGroup(aura)), dataTypeID or AURA_SOURCE_CHOICE,
+    addComboBeside(view, typeChoices(), dataTypeID or AURA_SOURCE_CHOICE,
         "What the check reads",
         function(typeID)
             edit(function()
@@ -270,7 +265,7 @@ local function buildCheck(view, aura, holder, index, edit)
         end, "Unknown data type")
 
     addDeleteButton(view, "Delete", function()
-        edit(function() table.remove(holder.checks, index) end, REBUILD)
+        edit(function() table.remove(condition.checks, index) end, REBUILD)
     end)
 
     if dataTypeID ~= nil then
@@ -366,10 +361,6 @@ end
 ---@param change Change? Changed in place.
 ---@return any
 local function currentValue(aura, property, change)
-    if property.id == "hidden" then
-        return true
-    end
-
     local holder = aura
     if property.perText and change ~= nil then
         local node = textNodeFor(aura, change)
@@ -562,15 +553,14 @@ local function addDivider(view)
     end
 end
 
---- Adds the checks of anything with a `checks` list (a condition, or an
---- aura's load), each with its remove button. The Load tab uses it too.
+--- Adds a condition's checks, each with its remove button.
 ---@param view EditorView
 ---@param aura Aura
----@param holder { checks: Check[] }
+---@param condition Condition
 ---@param edit EditFunction
-function conditionsTab.AddChecks(view, aura, holder, edit)
-    for index = 1, #holder.checks do
-        buildCheck(view, aura, holder, index, edit)
+local function addChecks(view, aura, condition, edit)
+    for index = 1, #condition.checks do
+        buildCheck(view, aura, condition, index, edit)
     end
 end
 
@@ -587,7 +577,7 @@ local function buildCondition(view, aura, condition, edit)
         onChange = function(matchID) edit(function() condition.match = matchID end) end,
     })
 
-    conditionsTab.AddChecks(view, aura, condition, edit)
+    addChecks(view, aura, condition, edit)
 
     view:AddFancyButton("Add check", function()
         edit(function() condition.checks[#condition.checks + 1] = conditions.NewCheck() end, REBUILD)

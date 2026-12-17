@@ -24,6 +24,7 @@ local save = auraPersistence.RequestSave
 -- folders only use this module. Each is documented where it's defined.
 auraStore.DEFAULT_COLOUR = auraRecord.DEFAULT_COLOUR
 auraStore.CopySourceOptions = auraRecord.CopySourceOptions
+auraStore.CopySavedAnimations = auraRecord.CopySavedAnimations
 auraStore.IsColourKey = savedValues.IsColourKey
 auraStore.List = storedAuras.List
 auraStore.Get = storedAuras.Get
@@ -161,7 +162,7 @@ function auraStore.Duplicate(auraID, width, height, areaWidth, areaHeight)
     end
 
     local original = storedAuras.List()[index]
-    -- A deep copy: conditions, texts and load are nested tables.
+    -- A deep copy: conditions, texts, load, animations and sounds are nested tables.
     local copy = conditions.Copy(original)
     copy.id = storedAuras.TakeID()
     copy.name = auraRecord.CopyName(original.name)
@@ -337,8 +338,8 @@ function auraStore.SetAnchor(auraID, anchorID, width, height, areaWidth, areaHei
     end)
 end
 
---- Calls a function for an aura and each of its checks (in its conditions and
---- load options): every table of it with a `source` field.
+--- Calls a function for an aura and each of its conditions' checks: every
+--- table of it with a `source` field.
 ---@param aura Aura
 ---@param fn fun(holder: Aura|Check, aura: Aura)
 local function forAuraSourceHolders(aura, fn)
@@ -348,10 +349,6 @@ local function forAuraSourceHolders(aura, fn)
         for _, check in ipairs(condition.checks or {}) do
             fn(check, aura)
         end
-    end
-
-    for _, check in ipairs(aura.load and aura.load.checks or {}) do
-        fn(check, aura)
     end
 end
 

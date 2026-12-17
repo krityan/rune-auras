@@ -7,6 +7,7 @@ local gameClock = {}
 -- The client's Logic ticks run at 50 a second; a server tick is 0.6s, kept
 -- as a fraction so whole seconds stay exact (see TicksToSeconds).
 gameClock.LOGIC_TICKS_PER_SECOND = 50
+gameClock.MS_PER_SECOND = 1000
 local TICK_SECONDS_NUMERATOR, TICK_SECONDS_DENOMINATOR = 6, 10
 gameClock.SECONDS_PER_SERVER_TICK = TICK_SECONDS_NUMERATOR / TICK_SECONDS_DENOMINATOR
 gameClock.LOGIC_TICKS_PER_SERVER_TICK = gameClock.LOGIC_TICKS_PER_SECOND * TICK_SECONDS_NUMERATOR // TICK_SECONDS_DENOMINATOR

@@ -504,4 +504,63 @@ function fastTypeahead.AddDeferred(view, options, makeEntries)
     return combo
 end
 
+--- Adds a typeahead for a list too long to hand PrettyUI at all (the
+--- game's sounds): it never holds the whole list, only the entries a search
+--- finds for what's typed, at most a few hundred. Wraps the combo box's
+--- _Filter (`combo._Filter(self, text)`, given what's typed) and _Open on
+--- the instance: each new text first sets the entries `search` gives, then
+--- runs PrettyUI's filter over them. PrettyUI's SetEntries writes an
+--- entry's label into the text field (`input`, the native field), so what
+--- was typed is written back after it. One without _Filter keeps the
+--- entries it was made with.
+---@param view EditorView
+---@param options table As Add's, with `entries` holding only the entry shown, whose id is `selectedID`.
+---@param search fun(text: string): table[] The entries for a typed text ("" when opened), each with an `order`, including the selected one.
+---@return table? combo
+function fastTypeahead.AddSearched(view, options, search)
+    local combo = fastTypeahead.Patch(view:AddComboBox(options))
+    if combo == nil or type(combo._Filter) ~= "function" or type(combo.SetEntries) ~= "function" then
+        return combo
+    end
+
+    local filter, open = combo._Filter, combo._Open
+    -- Setting the entries, and writing the text back, filter again; those
+    -- filters are PrettyUI's own.
+    local isSetting = false
+    ---@type string? The text the entries were last set for, so writing it back doesn't search again; nil to search on the next filter.
+    local searchedText = nil
+
+    combo._Filter = function(self, text, ...)
+        local typed = text or ""
+        if isSetting or typed == searchedText then
+            return filter(self, text, ...)
+        end
+
+        isSetting, searchedText = true, typed
+        local ok, problem = pcall(self.SetEntries, self, search(typed), options.selectedID)
+
+        if self.input ~= nil then
+            self.input.content = typed
+        end
+
+        isSetting = false
+
+        if not ok then
+            error(problem, 0)
+        end
+
+        return filter(self, text, ...)
+    end
+
+    -- Opened again, it searches afresh, though the text may be what it was.
+    if type(open) == "function" then
+        combo._Open = function(self, ...)
+            searchedText = nil
+            return open(self, ...)
+        end
+    end
+
+    return combo
+end
+
 return fastTypeahead
