@@ -5,6 +5,8 @@
 local auraStore = require("Auras/Store/aura-store")
 local animations = require("Auras/Registries/animations")
 local auraEvents = require("Auras/Registries/aura-events")
+local dataSources = require("Auras/Registries/data-sources")
+local auraAnimations = require("Auras/aura-animations")
 local choiceCombo = require("UI/Controls/choice-combo")
 local colourInput = require("UI/Controls/colour-input")
 local numberInput = require("UI/Controls/number-input")
@@ -43,6 +45,15 @@ local function setAnimation(aura, eventID, setting)
     aura.animations[eventID] = setting
 end
 
+--- Whether an event's animation can play either side of the timer's end:
+--- End, on a source that counts down to it.
+---@param aura Aura
+---@param eventID AuraEventID
+---@return boolean
+local function hasEndTiming(aura, eventID)
+    return eventID == animations.END_EVENT and auraAnimations.HasTimer(dataSources.ForAura(aura))
+end
+
 --- Adds an event's section contents: the animation dropdown, and while one
 --- is picked its options and Preview.
 ---@param view EditorView
@@ -61,13 +72,31 @@ local function buildEvent(view, aura, event, edit, preview)
         onChange = function(kindID)
             local kind = animations.Kind(kindID)
             edit(function(stored)
-                setAnimation(stored, event.id, kind and animations.NewSetting(kind))
+                -- The timing is the event's, so it outlasts a change of kind.
+                local oldSetting = stored.animations and stored.animations[event.id]
+                local newSetting = kind and animations.NewSetting(kind)
+                if newSetting ~= nil and oldSetting ~= nil then
+                    newSetting.endTiming = oldSetting.endTiming
+                end
+
+                setAnimation(stored, event.id, newSetting)
             end, REBUILD)
         end,
     })
 
     if setting == nil then
         return
+    end
+
+    if hasEndTiming(aura, event.id) then
+        choiceCombo.Add(view, {
+            label = "Timing",
+            choices = animations.END_TIMINGS,
+            value = setting.endTiming or animations.DEFAULT_END_TIMING,
+            onChange = function(timingID)
+                edit(function(stored) stored.animations[event.id].endTiming = timingID end)
+            end,
+        })
     end
 
     numberInput.Add(view, {

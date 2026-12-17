@@ -12,6 +12,10 @@ local animations = {}
 
 ---@alias SlideSide "left"|"right"|"top"|"bottom"
 
+---@alias EndTiming
+---| "withTimer"   # starts early, so it finishes as the timer runs out
+---| "afterTimer"  # plays once the timer has run out
+
 --- The animation an aura plays for one event.
 ---@class AnimationSetting
 ---@field kind AnimationKind
@@ -19,6 +23,7 @@ local animations = {}
 ---@field side SlideSide? For Slide: the side it comes in from, or goes out to; nil for DEFAULT_SIDE.
 ---@field colour integer? For Flash: the overlay's colour, 0xRRGGBBAA, its alpha how bright each blink starts; nil for DEFAULT_FLASH_COLOUR.
 ---@field count integer? For Flash and Pulse: how many times it blinks or pulses, MIN_COUNT to MAX_COUNT; nil for DEFAULT_COUNT.
+---@field endTiming EndTiming? For End on a timed source: when it plays against the timer; nil for DEFAULT_END_TIMING.
 
 ---@class AnimationKindInfo
 ---@field id AnimationKind
@@ -49,6 +54,16 @@ animations.SIDES = {
     { id = "bottom", label = "Bottom" },
 }
 animations.DEFAULT_SIDE = "left"
+
+---@type { id: EndTiming, label: string }[]
+animations.END_TIMINGS = {
+    { id = "withTimer", label = "Before" },
+    { id = "afterTimer", label = "After" },
+}
+animations.DEFAULT_END_TIMING = "withTimer"
+-- The event an end timing is for.
+animations.END_EVENT = "finish"
+
 -- White at 70% opacity.
 animations.DEFAULT_FLASH_COLOUR = 0xFFFFFFB3
 local COLOUR_BITS = 0xFFFFFFFF
@@ -123,7 +138,8 @@ end
 
 --- A setting as the plugin holds it: a known kind that can play for the
 --- event, its duration and count whole numbers in range, and only the
---- side, colour and count its kind has, the side a known one.
+--- side, colour and count its kind has, the side a known one. An end
+--- timing is kept only for End, and only when it isn't the default.
 ---@param value any A saved or imported setting.
 ---@param eventID any
 ---@return AnimationSetting? setting nil if it can't be one.
@@ -158,7 +174,20 @@ local function cleanSetting(value, eventID)
         count = math.max(animations.MIN_COUNT, math.min(animations.MAX_COUNT, count))
     end
 
-    return { kind = kind.id, durationMs = durationMs, side = side, colour = colour, count = count }
+    local endTiming = nil
+    if eventID == animations.END_EVENT and value.endTiming == "afterTimer" then
+        endTiming = value.endTiming
+    end
+
+    return { kind = kind.id, durationMs = durationMs, side = side, colour = colour, count = count, endTiming = endTiming }
+end
+
+--- Whether an End animation plays once the timer has run out, rather
+--- than starting early to finish with it.
+---@param setting AnimationSetting
+---@return boolean
+function animations.PlaysAfterTimer(setting)
+    return setting.endTiming == "afterTimer"
 end
 
 --- An aura's animations as the plugin holds them, from a save or an import
