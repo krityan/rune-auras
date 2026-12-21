@@ -1,7 +1,7 @@
 -- The aura editor: the right of the main window, editing the selected aura
 -- in tabs (Display, Trigger, Conditions, Load, Animations, Sounds; each a
--- separate file) under its header (editor-header), with flat collapsible
--- sections and aligned form rows.
+-- separate file; only those the aura has are listed) under its header
+-- (editor-header), with flat collapsible sections and aligned form rows.
 
 local auraStore = require("Auras/Store/aura-store")
 local rectangles = require("Auras/Displays/Parts/rectangles")
@@ -61,8 +61,8 @@ local iconPicker = require("UI/Windows/icon-picker")
 ---@field previewAnimation fun(auraID: integer, eventID: AuraEventID) Plays an aura's animation for an event on screen now (see SetAnimationPreview).
 
 --- Several auras of one display type edited together, on the Display,
---- Animations and Sounds tabs: every edit is written to all of them, and
---- the controls show the first's values.
+--- Load, Animations and Sounds tabs: every edit is written to all of them,
+--- and the controls show the first's values.
 ---@class SharedEdit
 ---@field auraIDs integer[] Theirs, the one whose values are shown first.
 
@@ -114,7 +114,7 @@ local SHORT_HOME_TEXT = "Select an aura on the left to edit it, or make one with
 local SHORT_HOME_HEIGHT, SHORT_HOME_LINES = 48, 2
 -- The note above several auras edited together (see addSharedNote).
 local NOTE_HEIGHT, NOTE_LINES = 40, 2
--- The tabs, in order.
+-- The tabs, in order; an aura lists only those it has (see tabsFor).
 local TAB_DISPLAY, TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD, TAB_ANIMATIONS, TAB_SOUNDS = 1, 2, 3, 4, 5, 6
 local TABS = {
     { text = "Display" },
@@ -141,15 +141,15 @@ local parent = nil
 local header = nil
 local tabsArea = nil
 local tabs = nil
+---@type integer[] The tabs in the strip (TAB_DISPLAY and so on), in order: a tab's place in it is its index in tabs.
+local listedTabs = {}
 local homeView = nil
 local editingID = nil
 ---@type integer[]? Every aura edited together, the first being editingID; nil while editing one.
 local sharedIDs = nil
--- The tab last shown, kept when switching aura.
+-- The tab the player last picked, kept when switching aura, even to one
+-- without it (which shows Display until an aura with it is edited).
 local activeTab = TAB_DISPLAY
--- Whether the editor is being built (so a tab change is made by the build,
--- not by the player).
-local building = false
 -- The aura the editor unlocked for dragging: the one whose Display tab is
 -- showing, or nil.
 local dragUnlockedID = nil
@@ -238,7 +238,7 @@ end
 ---@param unlockableID integer? The aura being edited alone, or nil: several edited together stay locked, as each is dragged on its own.
 ---@param editedIDs integer[]? Every aura being edited, or nil.
 local function prepareForTab(unlockableID, editedIDs)
-    local shown = tabs ~= nil and tabs:GetActiveIndex() or nil
+    local shown = tabs ~= nil and listedTabs[tabs:GetActiveIndex()] or nil
     unlockForDisplayTab(shown == TAB_DISPLAY and unlockableID or nil)
     showForAnimationsTab(shown == TAB_ANIMATIONS and editedIDs or nil)
 end
@@ -334,35 +334,34 @@ local function section(sectionID, title, build, buttons)
     end
 end
 
---- Disables the tabs an aura doesn't have. Groups only move what's in them:
---- no data, so no trigger, no conditions, no animations and no sounds. Disabling the
---- open tab moves to another (see `building`).
+--- The tabs an aura has, in order. Groups only move what's in them: no
+--- data, so no trigger, no conditions, no animations and no sounds. Several
+--- edited together share only Display, Load, Animations and Sounds settings.
 ---@param aura Aura
----@param typeEditor TypeEditor
-local function disableUnusedTabs(aura, typeEditor)
-    -- Several together share only Display, Animations and Sounds settings.
-    if sharedIDs ~= nil then
-        for _, index in ipairs({ TAB_TRIGGER, TAB_CONDITIONS, TAB_LOAD }) do
-            tabs:SetDisabled(index, true)
-            tabs:SetTabTooltip(index, "Select one aura to edit this")
-        end
-
-        return
+---@return integer[] tabIDs
+local function tabsFor(aura)
+    local typeEditor = TYPE_EDITORS[aura.display] or {}
+    local isGroup = auraStore.IsGroup(aura)
+    local hasData = sharedIDs == nil and typeEditor.usesSource ~= false
+    local hasConditions = sharedIDs == nil and not isGroup
+    local hasEvents = not isGroup
+    local tabIDs = { TAB_DISPLAY }
+    if hasData then
+        tabIDs[#tabIDs + 1] = TAB_TRIGGER
     end
 
-    if typeEditor.usesSource == false then
-        tabs:SetDisabled(TAB_TRIGGER, true)
-        tabs:SetTabTooltip(TAB_TRIGGER, "Groups have no data")
+    if hasConditions then
+        tabIDs[#tabIDs + 1] = TAB_CONDITIONS
     end
 
-    if auraStore.IsGroup(aura) then
-        tabs:SetDisabled(TAB_CONDITIONS, true)
-        tabs:SetTabTooltip(TAB_CONDITIONS, "Groups have no conditions")
-        tabs:SetDisabled(TAB_ANIMATIONS, true)
-        tabs:SetTabTooltip(TAB_ANIMATIONS, "Groups have no animations")
-        tabs:SetDisabled(TAB_SOUNDS, true)
-        tabs:SetTabTooltip(TAB_SOUNDS, "Groups have no sounds")
+    tabIDs[#tabIDs + 1] = TAB_LOAD
+
+    if hasEvents then
+        tabIDs[#tabIDs + 1] = TAB_ANIMATIONS
+        tabIDs[#tabIDs + 1] = TAB_SOUNDS
     end
+
+    return tabIDs
 end
 
 --- The note above several auras edited together: how many, and that a
@@ -414,10 +413,9 @@ local function buildEditor(aura)
         end
     end
 
-    disableUnusedTabs(aura, typeEditor)
-
-    local shown = tabs:GetActiveIndex()
-    host = tabs:GetPage(shown)
+    local position = tabs:GetActiveIndex()
+    local shown = listedTabs[position]
+    host = tabs:GetPage(position)
     hasSection = false
     ---@type EditorTabContext
     local context = {
@@ -470,7 +468,7 @@ local function fitTabStrip()
         return
     end
 
-    tabStrip:Fit(tabs, parent.width or 0, activeTab)
+    tabStrip:Fit(tabs, parent.width or 0, tabs:GetActiveIndex())
 end
 
 --- Destroys the header and tabs or the home page, and forgets the tabs' controls.
@@ -605,15 +603,28 @@ local function showHomePage()
     pcall(addShortHome)
 end
 
---- Makes the tabs, building the one picked when the player switches.
-local function makeTabs()
-    tabs = prettyUI.Tabs.new(tabsArea, TABS, {
+--- Makes the tabs an aura has, showing the one last picked if it's among
+--- them, else Display, and building the one picked when the player switches.
+---@param tabIDs integer[] See tabsFor.
+local function makeTabs(tabIDs)
+    listedTabs = tabIDs
+    local entries = {}
+    local activeIndex = 1
+    for position, tabID in ipairs(tabIDs) do
+        entries[position] = TABS[tabID]
+
+        if tabID == activeTab then
+            activeIndex = position
+        end
+    end
+
+    tabs = prettyUI.Tabs.new(tabsArea, entries, {
         categoryID = uiConstants.PRETTYUI_EDITOR_CATEGORY,
         width = 0,
         height = 0,
         widthAnchor = 1,
         heightAnchor = 1,
-        activeIndex = activeTab,
+        activeIndex = activeIndex,
         contentLayout = {
             startY = PAGE_START_Y,
             paddingLeft = PADDING,
@@ -622,13 +633,7 @@ local function makeTabs()
             columnGap = GAP,
         },
         onChange = function(_, index)
-            -- A tab the build disables (Trigger for a group) moves it to
-            -- another; that isn't the player's choice, so it's not kept.
-            if building then
-                return
-            end
-
-            activeTab = index
+            activeTab = tabIDs[index]
             fitTabStrip()
             -- Only the tabs: the header above them is the same for every tab.
             requestTabsRebuild()
@@ -638,13 +643,13 @@ end
 
 --- Each tab's scroll position, to put back after rebuilding.
 ---@param keepScroll boolean KEEP_SCROLL, or FROM_TOP for none.
----@return table<integer, number> scrollYs Tab index to its page's scroll position.
+---@return table<integer, number> scrollYs Tab (TAB_DISPLAY and so on) to its page's scroll position.
 local function tabScrolls(keepScroll)
     local scrollYs = {}
     if keepScroll and tabs ~= nil then
-        for index = 1, #TABS do
-            local page = tabs:GetPage(index)
-            scrollYs[index] = page and page.scrollY or nil
+        for position, tabID in ipairs(listedTabs) do
+            local page = tabs:GetPage(position)
+            scrollYs[tabID] = page and page.scrollY or nil
         end
     end
 
@@ -656,30 +661,17 @@ end
 ---@param aura Aura
 ---@param scrollYs table<integer, number>
 local function buildTabs(aura, scrollYs)
-    makeTabs()
-    -- Before building, so the Display tab's Unlock to drag shows it ticked;
-    -- again after, as the build can move to another tab (see disableUnusedTabs).
+    makeTabs(tabsFor(aura))
+    -- Before building, so the Display tab's Unlock to drag shows it ticked.
     local unlockableID = sharedIDs == nil and editingID or nil
-    local editedIDs = sharedIDs or { editingID }
-    prepareForTab(unlockableID, editedIDs)
-    -- Reset whatever happens, or an error in a build would leave every
-    -- later tab click ignored; the error still surfaces.
-    building = true
-    local ok, problem = pcall(buildEditor, aura)
-    building = false
-    prepareForTab(unlockableID, editedIDs)
-
-    if not ok then
-        error(problem, 0)
-    end
-
-    -- After building: disabling a tab (as for groups) has PrettyUI lay the
-    -- strip out again.
+    prepareForTab(unlockableID, sharedIDs or { editingID })
+    buildEditor(aura)
     fitTabStrip()
 
-    for index, scrollY in pairs(scrollYs) do
-        local page = tabs:GetPage(index)
-        if page ~= nil then
+    for position, tabID in ipairs(listedTabs) do
+        local scrollY = scrollYs[tabID]
+        local page = tabs:GetPage(position)
+        if scrollY ~= nil and page ~= nil then
             page:SetScrollPosition(scrollY)
         end
     end
@@ -817,8 +809,8 @@ function auraEditor.Show(auraID)
 end
 
 --- Edits several auras of one display type together: their shared Display,
---- Animations and Sounds settings, shown with the first's values, every
---- edit written to all of them. They stay locked on screen.
+--- Load, Animations and Sounds settings, shown with the first's values,
+--- every edit written to all of them. They stay locked on screen.
 ---@param auraIDs integer[] At least two; the first's values are shown.
 function auraEditor.ShowMany(auraIDs)
     if editingID ~= auraIDs[1] then
