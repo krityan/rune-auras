@@ -29,7 +29,7 @@ local DISPLAYS = require("Auras/Displays/display-modules")
 ---@field conditionsEveryLogicTick boolean Whether its conditions read a value extrapolated between server ticks.
 ---@field conditionsTick integer? The server or Logic tick its conditions were last tested on; nil to test next frame.
 ---@field showsKeybind boolean? Whether its text shows $keybind or $eofKeybind, as its conditions last changed it (see sourceKeybind).
----@field leaving boolean? Unloaded or turned off, but kept mounted while its Disappear animation plays (see staysToLeave).
+---@field leaving boolean? Unloaded or turned off (it or a group it's in), but kept mounted while its Disappear animation plays (see staysToLeave).
 ---@field left boolean? Its Disappear animation has ended, so the next sync unmounts it.
 
 --- A mounted dynamic group and its contents, in list order.
@@ -100,8 +100,8 @@ local gameAreaTick = nil
 local stepLogicTick = nil
 -- The step the displays were last drawn in (see Draw).
 local drawnStep = nil
----@type integer? The aura loaded and shown whatever its load and hide options say, while the editor previews its animations (see ShowForPreview).
-local previewShownID = nil
+---@type table<integer, boolean> The auras loaded and shown whatever their load and hide options say, while the editor previews their animations (see ShowForPreview).
+local previewShownIDs = {}
 
 --- Destroys a display, quietly. An aura inside a group is a child of the
 --- group's layer, so destroying the group has already destroyed it natively;
@@ -471,13 +471,11 @@ local function updateEntry(entry, aura, point)
     end
 end
 
---- Whether an aura that's stopped showing (unloaded or turned off) stays
---- mounted while its Disappear animation plays, marking it as leaving if
---- it's only just stopped. Its display stays where it is meanwhile, so a
---- dynamic group closes up only once it's gone.
+--- Whether an aura that's stopped showing is leaving, or can start to:
+--- mounted and showing, with a Disappear animation, or already playing it.
 ---@param aura Aura
 ---@return boolean
-local function staysToLeave(aura)
+local function canLeave(aura)
     local entry = mounted[aura.id]
     if entry == nil or entry.left then
         return false
@@ -487,14 +485,48 @@ local function staysToLeave(aura)
         return true
     end
 
-    local canLeave = eventDetection.IsReady() and auraAnimations.HasHideAnimation(aura) and isPlaced(entry.display)
+    return eventDetection.IsReady() and auraAnimations.HasHideAnimation(aura) and isPlaced(entry.display)
         and entry.display:IsVisible()
-    if canLeave then
+end
+
+--- Whether an aura that's stopped showing (unloaded or turned off, or a
+--- group it's in was) stays mounted while its Disappear animation plays,
+--- marking it as leaving if it's only just stopped. Its display stays
+--- where it is meanwhile, so a dynamic group closes up only once it's gone.
+---@param aura Aura
+---@return boolean
+local function staysToLeave(aura)
+    if not canLeave(aura) then
+        return false
+    end
+
+    local entry = mounted[aura.id]
+    if not entry.leaving then
         entry.leaving = true
         entry.display:SetLeaving(true)
     end
 
-    return canLeave
+    return true
+end
+
+--- Whether a mounted group that's stopped showing (unloaded or turned off)
+--- stays mounted for its contents: while an aura in it, at any depth, can
+--- leave (see canLeave). Unmounting the group would destroy them with it.
+---@param groupID integer
+---@param seen table<integer, boolean>? Groups already looked in, so a damaged save's loop of groups ends.
+---@return boolean
+local function hasLeavingContents(groupID, seen)
+    seen = seen or {}
+    seen[groupID] = true
+
+    for _, child in ipairs(childrenIn(groupID)) do
+        local isMountedGroup = mounted[child.id] ~= nil and auraStore.IsGroup(child) and not seen[child.id]
+        if canLeave(child) or (isMountedGroup and hasLeavingContents(child.id, seen)) then
+            return true
+        end
+    end
+
+    return false
 end
 
 --- Keeps an aura that's showing again while it was leaving (see
@@ -510,21 +542,25 @@ end
 
 --- Mounts the auras in a group under its layer, placed from the group's
 --- point, then each group's contents under its layer. A hidden group's
---- contents aren't drawn.
+--- contents aren't drawn. A group that's stopped showing stays while its
+--- contents play their Disappear animations (see hasLeavingContents).
 ---@param groupID integer? nil for the top level.
 ---@param parent userdata The group's layer (the container at the top level).
 ---@param point GroupPoint? The group's point.
 ---@param wanted table<integer, boolean> Collects every aura id mounted.
 ---@param order StackItem[] Collects the display roots (each followed by its overlay and outline) in list order, for stacking.
 ---@param dynamic DynamicGroupEntry? Filled with the contents if the group is a dynamic group.
-local function syncLevel(groupID, parent, point, wanted, order, dynamic)
+---@param isLeaving boolean? The group has stopped showing, so its contents have too.
+local function syncLevel(groupID, parent, point, wanted, order, dynamic, isLeaving)
     for _, aura in ipairs(childrenIn(groupID)) do
-        local isShown = aura.enabled and isLoaded(aura)
+        local isShown = not isLeaving and aura.enabled and isLoaded(aura)
         if isShown then
             comesBack(aura)
         end
 
-        if (isShown or staysToLeave(aura)) and not wanted[aura.id] then
+        local staysForContents = not isShown and auraStore.IsGroup(aura) and mounted[aura.id] ~= nil
+            and hasLeavingContents(aura.id)
+        if (isShown or staysForContents or staysToLeave(aura)) and not wanted[aura.id] then
             wanted[aura.id] = true
             local entry = mounted[aura.id]
             local needsRemount = entry ~= nil and (entry.displayID ~= aura.display or entry.parent ~= parent)
@@ -561,7 +597,7 @@ local function syncLevel(groupID, parent, point, wanted, order, dynamic)
                 -- whole layout can be seen while it's moved.
                 if mountedEntry.display.SetForceShown ~= nil then
                     local inUnlockedGroup = dynamic ~= nil and dynamic.entry.aura.unlocked == true
-                    mountedEntry.display:SetForceShown(inUnlockedGroup or aura.id == previewShownID)
+                    mountedEntry.display:SetForceShown(inUnlockedGroup or previewShownIDs[aura.id] == true)
                 end
             end
 
@@ -572,7 +608,8 @@ local function syncLevel(groupID, parent, point, wanted, order, dynamic)
                     dynamicGroups[#dynamicGroups + 1] = inner
                 end
 
-                syncLevel(aura.id, mountedEntry.display.root, mountedEntry.display.point, wanted, order, inner)
+                syncLevel(aura.id, mountedEntry.display.root, mountedEntry.display.point, wanted, order, inner,
+                    not isShown)
                 mountedEntry.display:SetBounds(contentBounds(aura))
             end
         end
@@ -875,7 +912,7 @@ local function findLoadCandidates()
     for _, aura in ipairs(auraStore.List()) do
         local hidesWithoutSpecial = aura.source == dataSources.EQUIPPED_SPECIAL_ID
             and hasSourceOption(aura, "hideWithoutSpecial")
-        local isPinnedShown = aura.unlocked or aura.id == previewShownID or isInUnlockedDynamicGroup(aura)
+        local isPinnedShown = aura.unlocked or previewShownIDs[aura.id] == true or isInUnlockedDynamicGroup(aura)
         local canUnload = aura.enabled and not isPinnedShown and (hidesWithoutSpecial or loadOptions.HasAny(aura))
         if canUnload then
             loadCandidates[#loadCandidates + 1] = aura
@@ -1086,27 +1123,39 @@ function auraManager.Draw()
     end
 end
 
---- Keeps an aura loaded and shown whatever its load and hide options say,
---- without unlocking it, while the editor previews its animations; the one
---- shown before goes back to its options. It still isn't drawn while it's
---- turned off or its group isn't loaded.
----@param auraID integer? nil for none.
-function auraManager.ShowForPreview(auraID)
-    if auraID == previewShownID then
-        return
+--- Keeps auras loaded and shown whatever their load and hide options say,
+--- without unlocking them, while the editor previews their animations;
+--- those shown before go back to their options. One still isn't drawn
+--- while it's turned off or its group isn't loaded.
+---@param auraIDs integer[]? nil for none.
+function auraManager.ShowForPreview(auraIDs)
+    local shown = {}
+    for _, auraID in ipairs(auraIDs or {}) do
+        shown[auraID] = true
     end
 
     -- Showing or letting go of an aura here isn't it appearing or
     -- disappearing in play, so it plays no animation or sound.
-    if previewShownID ~= nil then
-        eventDetection.AdoptNextVisibility(previewShownID)
+    local changed = false
+    for auraID in pairs(previewShownIDs) do
+        if not shown[auraID] then
+            eventDetection.AdoptNextVisibility(auraID)
+            changed = true
+        end
     end
 
-    if auraID ~= nil then
-        eventDetection.AdoptNextVisibility(auraID)
+    for auraID in pairs(shown) do
+        if not previewShownIDs[auraID] then
+            eventDetection.AdoptNextVisibility(auraID)
+            changed = true
+        end
     end
 
-    previewShownID = auraID
+    if not changed then
+        return
+    end
+
+    previewShownIDs = shown
     loadCandidatesStale = true
     dirty = true
 end

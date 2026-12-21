@@ -542,23 +542,6 @@ local function buildDisplayType(aura, context)
     })
 end
 
---- The note above several auras edited together: how many, and that a
---- change overwrites every one.
----@param aura Aura The first of them.
----@param context EditorTabContext
----@param shared SharedEdit
-local function addSharedNote(aura, context, shared)
-    local displayType = displayTypes.Get(aura.display)
-    local text = formatStr("Editing {} {} auras, changes overwrite all auras", #shared.auraIDs,
-        displayType ~= nil and displayType.label or "")
-    context.view():AddText({
-        text = text,
-        height = HINT_HEIGHT,
-        maxLines = HINT_LINES,
-        colour = uiConstants.MUTED_RGBA,
-    })
-end
-
 --- How far several auras can all move together, each axis either way, so
 --- none leaves its own position range.
 ---@param movable Aura[]
@@ -665,10 +648,6 @@ function displayTab.Build(aura, context)
         if shared == nil then
             refreshPositionRange(aura, update, context.screenSize)
         end
-    end
-
-    if shared ~= nil then
-        addSharedNote(aura, context, shared)
     end
 
     buildDisplayType(aura, context)
