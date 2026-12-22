@@ -1,8 +1,10 @@
 -- Picking an item worn in one slot: a typeahead of the slot's items, as the
--- data source picker's, and a button taking whatever is worn there now.
+-- data source picker's, and a button taking whatever is worn there now. A
+-- base item, which covers its variants (see itemVariants), is marked so.
 
 local gameApi = require("GameData/game-api")
 local itemSlots = require("GameData/Catalogues/item-slots")
+local itemVariants = require("GameData/Catalogues/item-variants")
 local wornEquipment = require("GameData/Trackers/worn-equipment")
 local gameText = require("Auras/Helpers/game-text")
 local fastTypeahead = require("UI/PrettyUI/fast-typeahead")
@@ -24,26 +26,63 @@ local ITEM_GAP = uiConstants.ITEM_GAP
 ---@field width number? The typeahead's width, on a row of its own.
 ---@field widthAnchor number?
 
----@type table<integer, string[]> Slot to its items' labels as shown, made once: every edit in the Load tab rebuilds the picker.
-local labelsBySlot = {}
+---@class PickerItems
+---@field items NamedItem[] The slot's items as listed.
+---@field labels string[] Their labels as shown, by their places in `items`.
 
---- A slot's items' labels as shown, by their places in `items`.
----@param slot integer
----@param items NamedItem[] The slot's items.
----@return string[]
-local function slotLabels(slot, items)
-    local labels = labelsBySlot[slot]
-    if labels == nil then
-        labels = {}
+---@type table<integer, PickerItems> Slot to its items as listed, made once: every edit in the Load tab rebuilds the picker.
+local listedBySlot = {}
 
-        for index, item in ipairs(items) do
-            labels[index] = gameText.Plain(item.label)
-        end
+-- What a base item's label adds, as it covers its variants.
+local VARIANTS_NOTE = "any variant"
 
-        labelsBySlot[slot] = labels
+--- An item's label as listed: a base item's notes that it covers its
+--- variants, and loses what set it apart from items of the same name if
+--- none is left beside it ("Fractured Staff of Armadyl (new)" was beside
+--- its used state, which it now stands for).
+---@param item NamedItem
+---@param nameCounts table<string, integer> How many items listed have each name.
+---@return string
+local function listedLabel(item, nameCounts)
+    if itemVariants.FamilyOfBase(item.id) == nil then
+        return item.label
     end
 
-    return labels
+    if nameCounts[item.name] == 1 or item.label == item.name then
+        return item.name .. " (" .. VARIANTS_NOTE .. ")"
+    end
+
+    -- The label is the name, then what sets it apart in brackets.
+    local part = item.label:sub(#item.name + 1):match("^ %((.*)%)$")
+    return item.name .. " (" .. part .. ", " .. VARIANTS_NOTE .. ")"
+end
+
+--- A slot's items as the picker lists them: each item, but only the first
+--- of a family's bases (see itemVariants.ListedID), labelled.
+---@param slot integer
+---@return PickerItems
+local function slotItems(slot)
+    local listed = listedBySlot[slot]
+    if listed ~= nil then
+        return listed
+    end
+
+    local items, nameCounts = {}, {}
+    for _, item in ipairs(itemSlots.Named(slot)) do
+        if itemVariants.ListedID(item.id) == item.id then
+            items[#items + 1] = item
+            nameCounts[item.name] = (nameCounts[item.name] or 0) + 1
+        end
+    end
+
+    local labels = {}
+    for index, item in ipairs(items) do
+        labels[index] = gameText.Plain(listedLabel(item, nameCounts))
+    end
+
+    listed = { items = items, labels = labels }
+    listedBySlot[slot] = listed
+    return listed
 end
 
 --- Typeahead entries for a slot's items, by name. They're new tables each
@@ -65,11 +104,14 @@ end
 ---@param view EditorView
 ---@param options ItemPickerOptions
 function itemPicker.Add(view, options)
-    local items = itemSlots.Named(options.slot)
-    local labels = slotLabels(options.slot, items)
+    local listed = slotItems(options.slot)
+    local items, labels = listed.items, listed.labels
+    -- A base the list leaves out shows as the one it lists, which covers
+    -- the same items.
+    local pickedID = options.itemID and itemVariants.ListedID(options.itemID)
     local selected = nil
     for index, item in ipairs(items) do
-        if item.id == options.itemID then
+        if item.id == pickedID then
             selected = index
         end
     end
@@ -106,14 +148,15 @@ function itemPicker.Add(view, options)
         widthAnchor = options.widthAnchor,
         entries = { shown },
         selectedID = selected,
-        tooltip = "Type part of its name",
+        tooltip = "Type part of its name. One marked \"" .. VARIANTS_NOTE
+            .. "\" also covers its augmented, dyed, ornamented, uncharged and broken forms",
         onChange = function(_, entryID, _, eventType)
             if eventType ~= ui.SelectionChangeEvent.SELECTED then
                 return
             end
 
             local item = items[entryID]
-            if item == nil or item.id == options.itemID then
+            if item == nil or item.id == pickedID then
                 return
             end
 

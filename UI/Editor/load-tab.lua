@@ -10,6 +10,7 @@ local splitRow = require("UI/Controls/split-row")
 local itemPicker = require("UI/Controls/item-picker")
 local heroIcons = require("UI/Controls/hero-icons")
 local wornEquipment = require("GameData/Trackers/worn-equipment")
+local itemVariants = require("GameData/Catalogues/item-variants")
 local uiConstants = require("UI/ui-constants")
 
 local loadTab = {}
@@ -290,12 +291,15 @@ local function editItems(row, change)
     editList(row, "items", change, REBUILD)
 end
 
+--- Whether an item is in Item equipped's list already, or one of its
+--- family's other bases is, which covers the same items.
 ---@param items integer[]
 ---@param itemID integer
 ---@return boolean
 local function isListed(items, itemID)
+    local listedID = itemVariants.ListedID(itemID)
     for _, listed in ipairs(items) do
-        if listed == itemID then
+        if itemVariants.ListedID(listed) == listedID then
             return true
         end
     end
