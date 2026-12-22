@@ -3,6 +3,7 @@
 -- are on screen.
 
 local anchors = require("Auras/Helpers/anchors")
+local groupOptions = require("Auras/Displays/Options/group")
 local auraRecord = require("Auras/Store/aura-record")
 local auraPersistence = require("Auras/Store/persistence")
 local storedAuras = require("Auras/Store/stored-auras")
@@ -14,15 +15,34 @@ local NO_SIZE = 0
 
 local touch = storedAuras.Touch
 
+--- How many times bigger a group's contents draw: its scale times those
+--- of the groups it's in.
+---@param group Aura? nil: 1, as at the top level.
+---@return number
+function auraGroups.ContentScale(group)
+    local scale, visited = 1, {}
+    while group ~= nil and not visited[group.id] do
+        visited[group.id] = true
+        scale = scale * groupOptions.Scale(group.scale)
+        group = storedAuras.ParentOf(group)
+    end
+
+    return scale
+end
+
 --- Where an aura's point is on screen: for a group, the point its contents
 --- are placed from; for an aura, its attach point (its anchor's spot on
---- it). Sizes cancel out, so only the game area's is needed.
+--- it). Sizes cancel out, so only the game area's is needed. Each offset
+--- inside a group counts as many times over as the group's scale, and its
+--- parents' (see ContentScale).
 ---@param aura Aura
 ---@param areaWidth number Game area width.
 ---@param areaHeight number
 ---@return number x
 ---@return number y
 function auraGroups.ScreenPoint(aura, areaWidth, areaHeight)
+    -- The offset so far from the point of the group reached, in that
+    -- group's coordinates. Its scale turns it into its parent's.
     local x, y, visited = 0, 0, {}
     while aura ~= nil and not visited[aura.id] do
         visited[aura.id] = true
@@ -34,11 +54,25 @@ function auraGroups.ScreenPoint(aura, areaWidth, areaHeight)
         end
 
         local dx, dy = anchors.ScreenDelta(aura.x or 0, aura.y or 0)
-        x, y = x + dx, y + dy
+        local scale = groupOptions.Scale(group.scale)
+        x, y = (x + dx) * scale, (y + dy) * scale
         aura = group
     end
 
     return x, y
+end
+
+--- An offset in a group's coordinates (right and up) for a distance on
+--- screen, rounded as offsets are kept (see anchors.RoundOffset).
+---@param group Aura
+---@param screenX number
+---@param screenY number
+---@return number x
+---@return number y
+local function offsetIn(group, screenX, screenY)
+    local scale = auraGroups.ContentScale(group)
+    local x, y = anchors.ScreenDelta(screenX / scale, screenY / scale)
+    return anchors.RoundOffset(x), anchors.RoundOffset(y)
 end
 
 --- A top-level offset from the screen anchor that puts an aura's point at
@@ -64,7 +98,7 @@ local function placeAt(aura, pointX, pointY, areaWidth, areaHeight)
     local group = storedAuras.ParentOf(aura)
     if group ~= nil then
         local groupX, groupY = auraGroups.ScreenPoint(group, areaWidth, areaHeight)
-        aura.x, aura.y = anchors.ScreenDelta(pointX - groupX, pointY - groupY)
+        aura.x, aura.y = offsetIn(group, pointX - groupX, pointY - groupY)
     else
         aura.x, aura.y = auraGroups.TopLevelOffset(aura, pointX, pointY, areaWidth, areaHeight)
     end
@@ -115,9 +149,9 @@ function auraGroups.ResetGroupOffset(groupID, areaWidth, areaHeight)
 
     if not auraRecord.IsDynamicGroup(group) then
         local newX, newY = auraGroups.ScreenPoint(group, areaWidth, areaHeight)
+        local dx, dy = offsetIn(group, oldX - newX, oldY - newY)
         for _, child in ipairs(storedAuras.List()) do
             if child.group == groupID then
-                local dx, dy = anchors.ScreenDelta(oldX - newX, oldY - newY)
                 child.x, child.y = (child.x or 0) + dx, (child.y or 0) + dy
                 touch(child)
             end

@@ -64,6 +64,17 @@ function anchors.Get(anchorID)
     return ANCHORS_BY_ID[anchorID] or ANCHORS_BY_ID[anchors.DEFAULT]
 end
 
+-- How finely an aura's offset is kept: a tenth of a unit, so an aura in a
+-- group drawn several times bigger can still sit at any pixel.
+local OFFSET_STEPS_PER_UNIT = 10
+
+--- Rounds an aura's offset (its x or y) to the step it's kept at.
+---@param value number
+---@return number
+function anchors.RoundOffset(value)
+    return math.floor(value * OFFSET_STEPS_PER_UNIT + 0.5) / OFFSET_STEPS_PER_UNIT
+end
+
 --- Rounds to the nearest whole pixel.
 ---@param value number
 ---@return integer

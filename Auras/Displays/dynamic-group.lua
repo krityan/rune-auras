@@ -5,12 +5,13 @@
 local Group = require("Auras/Displays/group")
 local growDirections = require("Auras/Helpers/grow-directions")
 local dynamicGroupOptions = require("Auras/Displays/Options/dynamic-group")
+local scaling = require("Auras/Displays/Parts/scaling")
 
 local defaults = dynamicGroupOptions.defaults
 
 ---@class DynamicGroup: Group
 ---@field grow GrowID
----@field spacing number
+---@field spacing number Pixels apart, at its scale.
 ---@field align "start"|"centre"|"end"
 ---@field laidOutCount integer? What the last layout was, to tell whether anything moved.
 ---@field laidOutTotal number?
@@ -32,7 +33,7 @@ end
 function DynamicGroup:Apply(aura)
     Group.Apply(self, aura)
     self.grow = aura.grow or defaults.grow
-    self.spacing = aura.spacing or defaults.spacing
+    self.spacing = scaling.Length(aura.spacing or defaults.spacing, self.point.scale)
     self.align = aura.align or defaults.align
     self.laidOutCount = nil
 end

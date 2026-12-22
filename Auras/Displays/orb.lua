@@ -5,6 +5,7 @@
 local dataSources = require("Auras/Registries/data-sources")
 local placement = require("Auras/Displays/Parts/placement")
 local radialFlags = require("Auras/Displays/Parts/radial-flags")
+local scaling = require("Auras/Displays/Parts/scaling")
 local SourceIcon = require("Auras/Displays/Parts/source-icon")
 local TextNodes = require("Auras/Displays/Parts/text-nodes")
 local gameApi = require("GameData/game-api")
@@ -190,13 +191,14 @@ end
 --- reach halfway under the ring, so no seam shows where their soft edges
 --- meet, even with a ring a little thinner than the border.
 ---@param aura OrbOptions
+---@param scale number Its group scale (see scaling.Of).
 ---@private
-function Orb:layoutCircles(aura)
-    local size = clamp(aura.width or defaults.width, MIN_SIZE, MAX_SIZE)
+function Orb:layoutCircles(aura, scale)
+    local size = scaling.Size(clamp(aura.width or defaults.width, MIN_SIZE, MAX_SIZE), scale)
     self.width, self.height = size, size
     self.root:SetSize(size, size)
-    local thickestBorder = math.min(MAX_BORDER, (size - MIN_INNER_SIZE) // 2)
-    local border = clamp(aura.borderThickness or defaults.borderThickness, 0, thickestBorder)
+    local border = scaling.Border(clamp(aura.borderThickness or defaults.borderThickness, 0, MAX_BORDER), scale)
+    border = clamp(border, 0, math.max(0, (size - MIN_INNER_SIZE) // 2))
     self.frame:SetSize(size, size)
 
     if border > 0 then
@@ -415,14 +417,15 @@ function Orb:Apply(aura)
     self.dimWhileActive = aura.dimWhileActive == true
     -- Before applyIcon, which can grey it.
     self.backgroundColour = aura.backgroundColour or defaults.backgroundColour
-    self:layoutCircles(aura)
+    local scale = scaling.Of(self)
+    self:layoutCircles(aura, scale)
     self:applyFill(aura)
     self:applyIcon(aura)
     self.invertFill = aura.invertFill == true
     self.smoothFill = aura.smoothFill == true
     self.hideWhenEmpty = aura.hideWhenEmpty == true
     local timed = source ~= nil and source.timed == true
-    self.texts:Apply(aura.texts, self.width, self.height, timed)
+    self.texts:Apply(aura.texts, self.width, self.height, timed, scale)
     self:place(aura)
     self:setMovable(aura.unlocked)
     tint(self.background, self.backgroundColour)

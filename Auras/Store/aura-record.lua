@@ -21,7 +21,7 @@
 ---@field showText boolean
 ---@field unlocked boolean Whether it can be dragged on screen.
 ---@field anchor AnchorID At the top level, the screen point x/y measure from; in a group, the point of the aura that attaches to the group's point.
----@field x number Offset from the anchor, inwards from the screen's edges; in a group, right and down from its point.
+---@field x number Offset from the anchor, inwards from the screen's edges; in a group, right and down from its point. Kept to a tenth (see anchors.RoundOffset).
 ---@field y number
 ---@field textColour integer 0xRRGGBBAA.
 ---@field textFont string Font family (see GameData/Catalogues/font-catalogue).
@@ -53,6 +53,7 @@ local sounds = require("Auras/Registries/sounds")
 local conditions = require("Auras/Registries/conditions")
 local dataSources = require("Auras/Registries/data-sources")
 local displayTypes = require("Auras/Registries/display-types")
+local groupOptions = require("Auras/Displays/Options/group")
 local loadOptions = require("Auras/Registries/load-options")
 local fontCatalogue = require("GameData/Catalogues/font-catalogue")
 local textTemplate = require("Auras/Helpers/text-template")
@@ -582,6 +583,17 @@ local function loadField(key, value)
 
     if isColourKey(key) then
         return decodeColour(value)
+    end
+
+    -- A group's scale and an offset keep a decimal (see groupOptions.Scale
+    -- and anchors.RoundOffset).
+    if key == "scale" then
+        return groupOptions.Scale(value)
+    end
+
+    local isOffset = key == "x" or key == "y"
+    if isOffset and type(value) == "number" then
+        return anchors.RoundOffset(value)
     end
 
     -- Every other numeric aura field (id, position, sizes) is an integer.

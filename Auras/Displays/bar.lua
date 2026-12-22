@@ -11,6 +11,7 @@ local TextNodes = require("Auras/Displays/Parts/text-nodes")
 local textTemplate = require("Auras/Helpers/text-template")
 local maths = require("Auras/Helpers/maths")
 local rectangles = require("Auras/Displays/Parts/rectangles")
+local scaling = require("Auras/Displays/Parts/scaling")
 local barOptions = require("Auras/Displays/Options/bar")
 local iconOptions = require("Auras/Displays/Options/icon")
 local growDirections = require("Auras/Helpers/grow-directions")
@@ -88,13 +89,15 @@ end
 --- Sizes the root, and splits it into the icon (a square at one end) and
 --- the body, which takes the rest.
 ---@param aura BarOptions
+---@param scale number Its group scale (see scaling.Of).
 ---@private
-function Bar:layoutIcon(aura)
-    self.width = clamp(aura.width or defaults.width, MIN_WIDTH, MAX_WIDTH)
-    self.height = clamp(aura.height or defaults.height, MIN_HEIGHT, MAX_HEIGHT)
+function Bar:layoutIcon(aura, scale)
+    self.width = scaling.Size(clamp(aura.width or defaults.width, MIN_WIDTH, MAX_WIDTH), scale)
+    self.height = scaling.Size(clamp(aura.height or defaults.height, MIN_HEIGHT, MAX_HEIGHT), scale)
     self.root:SetSize(self.width, self.height)
     self.showIcon = aura.showIcon == true
-    local iconSize = self.showIcon and math.max(0, math.min(self.height, self.width - MIN_BODY_WIDTH)) or 0
+    local minBodyWidth = scaling.Length(MIN_BODY_WIDTH, scale)
+    local iconSize = self.showIcon and math.max(0, math.min(self.height, self.width - minBodyWidth)) or 0
     local iconOnRight = aura.iconSide == "right"
     self.bodyWidth = self.width - iconSize
     local iconOnLeft = self.showIcon and not iconOnRight
@@ -119,9 +122,10 @@ end
 --- Restyles and places the bar from its aura.
 ---@param aura BarOptions
 function Bar:Apply(aura)
-    self:layoutIcon(aura)
-    local thickestBorder = math.min(MAX_BORDER, (self.height - MIN_INNER_HEIGHT) // 2)
-    self.border = clamp(aura.borderThickness or defaults.borderThickness, 0, thickestBorder)
+    local scale = scaling.Of(self)
+    self:layoutIcon(aura, scale)
+    local border = scaling.Border(clamp(aura.borderThickness or defaults.borderThickness, 0, MAX_BORDER), scale)
+    self.border = clamp(border, 0, math.max(0, (self.height - MIN_INNER_HEIGHT) // 2))
     self:layoutFrame()
     self.fillDirection = iconOptions.WipeDirection(aura.fillDirection, defaults.fillDirection)
     self.fillAlongRow = growDirections.IsHorizontal(self.fillDirection)
@@ -132,7 +136,7 @@ function Bar:Apply(aura)
     self.smoothFill = aura.smoothFill == true
     local source = dataSources.ForAura(aura)
     local timed = source ~= nil and source.timed == true
-    self.texts:Apply(aura.texts, self.bodyWidth, self.height, timed)
+    self.texts:Apply(aura.texts, self.bodyWidth, self.height, timed, scale)
     self:place(aura)
 
     self.fill.rgba = aura.colour

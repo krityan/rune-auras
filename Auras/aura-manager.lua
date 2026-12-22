@@ -782,9 +782,26 @@ function auraManager.SetOnAuraMoved(callback)
     onAuraMoved = callback
 end
 
+--- Redraws the boxes of the groups an aura is in, at every depth, after
+--- its box changed outside a sync: the sync works the boxes out before
+--- dynamic groups line up their contents, from the contents' old places.
+---@param aura Aura
+local function refreshEnclosingBounds(aura)
+    local groupID = aura.group
+    while groupID ~= nil do
+        local entry = mounted[groupID]
+        if entry == nil or entry.display.root == nil then
+            return
+        end
+
+        entry.display:SetBounds(contentBounds(entry.aura))
+        groupID = entry.aura.group
+    end
+end
+
 --- Lines up each dynamic group's contents that are showing (not hiding
 --- themselves), after the step's values have shown or hidden them, and
---- redraws its box when they moved.
+--- redraws its box and those of the groups it's in when they moved.
 local function layoutDynamicGroups()
     for _, dynamic in ipairs(dynamicGroups) do
         local count = 0
@@ -799,6 +816,7 @@ local function layoutDynamicGroups()
         local group = dynamic.entry.display
         if group.root ~= nil and group:Layout(showing, count) then
             group:SetBounds(contentBounds(dynamic.entry.aura))
+            refreshEnclosingBounds(dynamic.entry.aura)
         end
     end
 end

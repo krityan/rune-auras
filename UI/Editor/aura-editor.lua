@@ -30,6 +30,7 @@ local iconPicker = require("UI/Windows/icon-picker")
 ---@field appearance fun(view: EditorView, aura: Aura, update: fun(key: string, value: any), context: EditorTabContext)? Added to Appearance, after Fill colour.
 ---@field state fun(view: EditorView, aura: Aura, update: fun(key: string, value: any))? Cooldown or duration appearance controls.
 ---@field layout fun(view: EditorView, aura: Aura, update: fun(key: string, value: any))? A Layout section.
+---@field scale fun(view: EditorView, aura: Aura, update: fun(key: string, value: any))? A Scale section, after Layout (groups).
 ---@field usesFillColour boolean? false drops the generic Fill colour from Appearance.
 ---@field usesSource boolean? false drops the Trigger tab and the display type (groups).
 ---@field usesAppearance boolean? false drops Appearance.

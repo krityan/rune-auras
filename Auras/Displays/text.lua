@@ -4,6 +4,7 @@
 
 local dataSources = require("Auras/Registries/data-sources")
 local placement = require("Auras/Displays/Parts/placement")
+local scaling = require("Auras/Displays/Parts/scaling")
 local SourceIcon = require("Auras/Displays/Parts/source-icon")
 local fontCatalogue = require("GameData/Catalogues/font-catalogue")
 local textTemplate = require("Auras/Helpers/text-template")
@@ -64,14 +65,19 @@ function Text.new(parent, aura, groupPoint)
     return self
 end
 
---- Restyles the text from its aura, then formats and measures it again.
+--- Restyles the text from its aura, then formats and measures it again. In
+--- a scaled group (see scaling.Of) its width limit and font size scale, the
+--- font drawn at the nearest size it has.
 ---@param aura TextOptions
 function Text:Apply(aura)
     self.aura = aura
     local limits = textOptions.limits
-    self.maxWidth = clamp(aura.maxWidth or textOptions.defaults.maxWidth, limits.minWidth, limits.maxWidth)
+    local scale = scaling.Of(self)
+    local maxWidth = clamp(aura.maxWidth or textOptions.defaults.maxWidth, limits.minWidth, limits.maxWidth)
+    self.maxWidth = scaling.Size(maxWidth, scale)
+    local textSize = scaling.Size(aura.textSize or fontCatalogue.DEFAULT_SIZE, scale)
     -- A line's height: the box's least height, and the icon's size.
-    self.lineHeight = fontCatalogue.LineHeight(aura.textSize)
+    self.lineHeight = fontCatalogue.LineHeight(textSize)
     self.showIcon = aura.showIcon == true
     self.iconRight = aura.iconSide == "right"
     self.iconSize = self.showIcon and self.lineHeight or 0
@@ -88,7 +94,7 @@ function Text:Apply(aura)
     self.text:SetPos(iconOnLeft and self.iconSize or 0, 0)
 
     -- Font first: assigning a font resets the text colour to the default.
-    self.font = fontCatalogue.Resolve(aura.textFont, aura.textSize)
+    self.font = fontCatalogue.Resolve(aura.textFont, textSize)
     self.text.font = self.font
     self.text.rgba = aura.textColour
     self.text.isShadowed = aura.textShadow ~= false

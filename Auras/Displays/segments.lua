@@ -9,6 +9,7 @@ local placement = require("Auras/Displays/Parts/placement")
 local maths = require("Auras/Helpers/maths")
 local growDirections = require("Auras/Helpers/grow-directions")
 local rectangles = require("Auras/Displays/Parts/rectangles")
+local scaling = require("Auras/Displays/Parts/scaling")
 local segmentsOptions = require("Auras/Displays/Options/segments")
 
 local clamp = maths.Clamp
@@ -39,6 +40,7 @@ local limits = segmentsOptions.limits
 ---@class Segments: Placed
 ---@field parts SegmentPart[] Made as needed and reused.
 ---@field texts TextNodes The progress text: drawn beside the root (see Placed.overlay), over the recharging segment.
+---@field scale number Its group scale as last laid out (see SegmentLayout.scale); set by Apply.
 ---@field textList TextNode[] The progress text's one node, or none.
 local Segments = {}
 Segments.__index = Segments
@@ -133,15 +135,20 @@ end
 ---@field total number? With sizeBy "total".
 ---@field rowLength number
 ---@field border integer
+---@field scale number Its group scale, which the sizes and spacing are at.
 
---- Works out the layout from an aura's options, and sizes the full box.
+--- Works out the layout from an aura's options at its group scale (see
+--- scaling.Of), and sizes the full box.
 ---@param aura SegmentsOptions
 ---@return SegmentLayout
 ---@private
 function Segments:computeLayout(aura)
-    local count, perRow, spacing = segmentsOptions.RowOptions(aura)
+    local scale = scaling.Of(self)
+    local count, perRow, unscaledSpacing = segmentsOptions.RowOptions(aura)
+    local spacing = scaling.Length(unscaledSpacing, scale)
     local segmentWidth = clamp(aura.segmentWidth or defaults.segmentWidth, limits.minSize, limits.maxWidth)
     local segmentHeight = clamp(aura.segmentHeight or defaults.segmentHeight, limits.minSize, limits.maxHeight)
+    segmentWidth, segmentHeight = scaling.Size(segmentWidth, scale), scaling.Size(segmentHeight, scale)
     local grow = aura.grow or defaults.grow
     local horizontal = growDirections.IsHorizontal(grow)
 
@@ -153,6 +160,8 @@ function Segments:computeLayout(aura)
     if aura.sizeBy == "total" then
         total = clamp(math.floor(aura.totalLength or defaults.totalLength), segmentsOptions.MinimumTotal(aura),
             limits.maxTotal)
+        -- Still at least a pixel a segment once scaled.
+        total = math.max(scaling.Length(total, scale), perRow + (perRow - 1) * spacing)
     end
 
     local rowLength = total or (perRow * alongSize + (perRow - 1) * spacing)
@@ -166,11 +175,12 @@ function Segments:computeLayout(aura)
 
     local _, firstLength = slotSpan(0, perRow, alongSize, total, spacing)
     local smallest = math.min(acrossSize, firstLength)
-    local thickestBorder = math.min(limits.maxBorder, (smallest - MIN_INNER_SIZE) // 2)
+    local border = scaling.Border(clamp(aura.borderThickness or defaults.borderThickness, 0, limits.maxBorder), scale)
     return {
         count = count, perRow = perRow, horizontal = horizontal, centred = growDirections.IsCentred(grow), grow = grow,
         alongSize = alongSize, acrossSize = acrossSize, spacing = spacing, total = total, rowLength = rowLength,
-        border = clamp(aura.borderThickness or defaults.borderThickness, 0, thickestBorder),
+        border = clamp(border, 0, math.max(0, (smallest - MIN_INNER_SIZE) // 2)),
+        scale = scale,
     }
 end
 
@@ -316,6 +326,7 @@ function Segments:Apply(aura)
     end
 
     self.count, self.perRow, self.centred = layout.count, layout.perRow, layout.centred
+    self.scale = layout.scale
     self.showEmpty = aura.showEmpty ~= false
     self.recharges = segmentsOptions.Recharges(dataSources.ForAura(aura))
     self.stacksPerSegment = segmentsOptions.StacksPerSegment(aura, self.recharges)
@@ -461,7 +472,7 @@ function Segments:placeText(part)
         self.textPart = part
         -- Only a timed source recharges, which the progress text needs.
         local timed = self.recharges
-        self.texts:Apply(self.textList, part.width, part.height, timed)
+        self.texts:Apply(self.textList, part.width, part.height, timed, self.scale)
     end
 
     self.overlayX, self.overlayY = part.layer.x, part.layer.y
