@@ -6,6 +6,7 @@ local iconOptions = require("Auras/Displays/Options/icon")
 local choiceCombo = require("UI/Controls/choice-combo")
 local colourInput = require("UI/Controls/colour-input")
 local numberInput = require("UI/Controls/number-input")
+local texturePicker = require("UI/Controls/texture-picker")
 
 local limits = orbOptions.limits
 
@@ -39,8 +40,8 @@ function orbEditor.size(view, aura, update)
     })
 end
 
---- The Appearance section: the fill's style and options, the icon, colours
---- and border.
+--- The Appearance section: the fill's style, texture and options, the icon,
+--- colours and border.
 --- Smooth fill only shows for sources that report a value between ticks.
 ---@param view EditorView
 ---@param aura OrbOptions
@@ -62,6 +63,8 @@ function orbEditor.appearance(view, aura, update)
             onChange = function(direction) update("fillDirection", direction) end,
         })
     end
+
+    texturePicker.Add(view, aura.texture, function(textureID) update("texture", textureID) end)
 
     local source = dataSources.ForAura(aura)
     local options = {

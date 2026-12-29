@@ -6,6 +6,7 @@ local iconOptions = require("Auras/Displays/Options/icon")
 local choiceCombo = require("UI/Controls/choice-combo")
 local colourInput = require("UI/Controls/colour-input")
 local numberInput = require("UI/Controls/number-input")
+local texturePicker = require("UI/Controls/texture-picker")
 
 local limits = barOptions.limits
 
@@ -41,8 +42,8 @@ function barEditor.size(view, aura, update)
     })
 end
 
---- The Appearance section: fill direction and options, icon, ticks, colours
---- and border.
+--- The Appearance section: fill direction, texture and options, icon,
+--- ticks, colours and border.
 --- Smooth fill only shows for sources that report a value between ticks,
 --- and ticks only for times in seconds.
 ---@param view EditorView
@@ -55,6 +56,8 @@ function barEditor.appearance(view, aura, update)
         value = iconOptions.WipeDirection(aura.fillDirection, barOptions.defaults.fillDirection),
         onChange = function(direction) update("fillDirection", direction) end,
     })
+
+    texturePicker.Add(view, aura.texture, function(textureID) update("texture", textureID) end)
 
     local fillOptions = {
         {

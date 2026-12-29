@@ -1,12 +1,14 @@
 -- Orb display: a circle filled to curr/max, linearly from any edge or as a
--- radial sweep from the top, with value texts. Circles are a tinted white image
--- (resources/Shapes/circle.png); the border is a ring over the fill.
+-- radial sweep from the top, with value texts and an optional texture. Circles
+-- are a tinted white image (resources/Shapes/circle.png); the border is a ring
+-- over the fill.
 
 local dataSources = require("Auras/Registries/data-sources")
 local placement = require("Auras/Displays/Parts/placement")
 local radialFlags = require("Auras/Displays/Parts/radial-flags")
 local scaling = require("Auras/Displays/Parts/scaling")
 local SourceIcon = require("Auras/Displays/Parts/source-icon")
+local TextureLayer = require("Auras/Displays/Parts/texture-layer")
 local TextNodes = require("Auras/Displays/Parts/text-nodes")
 local gameApi = require("GameData/game-api")
 local textTemplate = require("Auras/Helpers/text-template")
@@ -39,6 +41,7 @@ local defaults = orbOptions.defaults
 ---@field iconSpriteID integer? The source's icon, from SetDetails.
 ---@field iconObjectID integer?
 ---@field texts TextNodes
+---@field textureLayer TextureLayer Over the background, icon and fill, under the border.
 local Orb = {}
 Orb.__index = Orb
 placement.Mixin(Orb)
@@ -113,6 +116,17 @@ function Orb:showPart(part, shown)
     end
 end
 
+--- Draws the aura's texture over the background and fill, under the border.
+---@param aura OrbOptions
+---@private
+function Orb:applyTexture(aura)
+    local inset, size = self.fillInset, self.fillSize
+    local isRound = true
+    if self.textureLayer:Apply(aura.texture, isRound, inset, inset, size, size) then
+        self.partsMade = true
+    end
+end
+
 --- Masks a sized circle with an image and starts it with its Start flags,
 --- again only if either changed: a mask assigned to a part still 0 by 0
 --- draws nothing, and values written before Start are ignored.
@@ -166,6 +180,7 @@ function Orb.new(parent, aura, groupPoint)
         self.startFlags, self.masks = {}, {}
         self.background = newCircle(self.root)
         self.frame = newCircle(self.root)
+        self.textureLayer = TextureLayer.new(self.root)
         -- Laid out on the orb, but drawn beside the root so they aren't
         -- clipped to it.
         self.texts = TextNodes.new(parent)
@@ -378,7 +393,8 @@ function Orb:applyIcon(aura)
 end
 
 --- The frame after a part was made or shown again (see partsMade), puts
---- the parts back in order: background, icon, the fill, then the border.
+--- the parts back in order: background, icon, the fill, the texture, then
+--- the border.
 function Orb:RaiseParts()
     if not self.partsMade then
         return
@@ -404,6 +420,7 @@ function Orb:RaiseParts()
         self.radial:MoveToFront()
     end
 
+    self.textureLayer:Raise()
     self.frame:MoveToFront()
 end
 
@@ -419,6 +436,7 @@ function Orb:Apply(aura)
     self.backgroundColour = aura.backgroundColour or defaults.backgroundColour
     local scale = scaling.Of(self)
     self:layoutCircles(aura, scale)
+    self:applyTexture(aura)
     self:applyFill(aura)
     self:applyIcon(aura)
     self.invertFill = aura.invertFill == true
