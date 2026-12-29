@@ -1,16 +1,18 @@
 -- Bar display: a bar filled to curr/max from any edge, with value texts (text
--- nodes), an optional source icon at one end, and optional tick marks (one per
--- 0.6s server tick, for sources timed in seconds).
+-- nodes), an optional source icon at one end, optional tick marks (one per
+-- 0.6s server tick, for sources timed in seconds) and an optional texture.
 
 local Border = require("Auras/Displays/Parts/border")
 local placement = require("Auras/Displays/Parts/placement")
 local SourceIcon = require("Auras/Displays/Parts/source-icon")
+local TextureLayer = require("Auras/Displays/Parts/texture-layer")
 local dataSources = require("Auras/Registries/data-sources")
 local gameClock = require("GameData/Trackers/game-clock")
 local TextNodes = require("Auras/Displays/Parts/text-nodes")
 local textTemplate = require("Auras/Helpers/text-template")
 local maths = require("Auras/Helpers/maths")
 local rectangles = require("Auras/Displays/Parts/rectangles")
+local scaling = require("Auras/Displays/Parts/scaling")
 local barOptions = require("Auras/Displays/Options/bar")
 local iconOptions = require("Auras/Displays/Options/icon")
 local growDirections = require("Auras/Helpers/grow-directions")
@@ -27,6 +29,7 @@ local defaults = barOptions.defaults
 ---@field icon SourceIcon? Made when first shown.
 ---@field tickLayer userdata? Made with the first tick.
 ---@field ticks userdata[] Tick marks, made as needed and reused.
+---@field textureLayer TextureLayer Over the fill only (see layoutFill), under the ticks.
 ---@field texts TextNodes
 local Bar = {}
 Bar.__index = Bar
@@ -62,6 +65,7 @@ function Bar.new(parent, aura, groupPoint)
         self.body.clickthrough = true
         self.background = newRectangle(self.body, aura.backgroundColour)
         self.fill = newRectangle(self.body, aura.colour)
+        self.textureLayer = TextureLayer.new(self.body)
         self.ticks = {}
         -- Laid out on the body (beside the icon), but drawn beside the root
         -- so they aren't clipped to the bar.
@@ -88,13 +92,15 @@ end
 --- Sizes the root, and splits it into the icon (a square at one end) and
 --- the body, which takes the rest.
 ---@param aura BarOptions
+---@param scale number Its group scale (see scaling.Of).
 ---@private
-function Bar:layoutIcon(aura)
-    self.width = clamp(aura.width or defaults.width, MIN_WIDTH, MAX_WIDTH)
-    self.height = clamp(aura.height or defaults.height, MIN_HEIGHT, MAX_HEIGHT)
+function Bar:layoutIcon(aura, scale)
+    self.width = scaling.Size(clamp(aura.width or defaults.width, MIN_WIDTH, MAX_WIDTH), scale)
+    self.height = scaling.Size(clamp(aura.height or defaults.height, MIN_HEIGHT, MAX_HEIGHT), scale)
     self.root:SetSize(self.width, self.height)
     self.showIcon = aura.showIcon == true
-    local iconSize = self.showIcon and math.max(0, math.min(self.height, self.width - MIN_BODY_WIDTH)) or 0
+    local minBodyWidth = scaling.Length(MIN_BODY_WIDTH, scale)
+    local iconSize = self.showIcon and math.max(0, math.min(self.height, self.width - minBodyWidth)) or 0
     local iconOnRight = aura.iconSide == "right"
     self.bodyWidth = self.width - iconSize
     local iconOnLeft = self.showIcon and not iconOnRight
@@ -119,10 +125,12 @@ end
 --- Restyles and places the bar from its aura.
 ---@param aura BarOptions
 function Bar:Apply(aura)
-    self:layoutIcon(aura)
-    local thickestBorder = math.min(MAX_BORDER, (self.height - MIN_INNER_HEIGHT) // 2)
-    self.border = clamp(aura.borderThickness or defaults.borderThickness, 0, thickestBorder)
+    local scale = scaling.Of(self)
+    self:layoutIcon(aura, scale)
+    local border = scaling.Border(clamp(aura.borderThickness or defaults.borderThickness, 0, MAX_BORDER), scale)
+    self.border = clamp(border, 0, math.max(0, (self.height - MIN_INNER_HEIGHT) // 2))
     self:layoutFrame()
+    self:applyTexture(aura)
     self.fillDirection = iconOptions.WipeDirection(aura.fillDirection, defaults.fillDirection)
     self.fillAlongRow = growDirections.IsHorizontal(self.fillDirection)
     -- The frame or direction may have changed, so the next redraw places
@@ -132,7 +140,7 @@ function Bar:Apply(aura)
     self.smoothFill = aura.smoothFill == true
     local source = dataSources.ForAura(aura)
     local timed = source ~= nil and source.timed == true
-    self.texts:Apply(aura.texts, self.bodyWidth, self.height, timed)
+    self.texts:Apply(aura.texts, self.bodyWidth, self.height, timed, scale)
     self:place(aura)
 
     self.fill.rgba = aura.colour
@@ -152,6 +160,34 @@ function Bar:Apply(aura)
     self.background.rgba = aura.backgroundColour
 
     self:redraw()
+end
+
+--- Draws the aura's texture over the inside, within the border; layoutFill
+--- then shows it only over the fill.
+---@param aura BarOptions
+---@private
+function Bar:applyTexture(aura)
+    local border = self.border
+    local isRound = false
+    local width, height = self.bodyWidth - border * 2, self.height - border * 2
+    if self.textureLayer:Apply(aura.texture, isRound, border, border, width, height) then
+        self.partsMade = true
+    end
+end
+
+--- The frame after a part was made or shown again (see partsMade), puts
+--- the parts back in order: the texture over the fill, then the ticks.
+function Bar:RaiseParts()
+    if not self.partsMade then
+        return
+    end
+
+    self.partsMade = false
+    self.textureLayer:Raise()
+
+    if self.tickLayer ~= nil then
+        self.tickLayer:MoveToFront()
+    end
 end
 
 --- Places the border and the background inside it, making the border when
@@ -280,15 +316,31 @@ function Bar:layoutFill(fillLength)
     local border = self.border
     local innerWidth, innerHeight = self.bodyWidth - border * 2, self.height - border * 2
     local backwards = growDirections.IsBackwards(self.fillDirection)
+    local x, y = border, border
+    local width, height = innerWidth, fillLength
     if self.fillAlongRow then
-        self.fill:SetSize(fillLength, innerHeight)
-        self.fill:SetPos(backwards and border + innerWidth - fillLength or border, border)
-    else
-        self.fill:SetSize(innerWidth, fillLength)
-        self.fill:SetPos(border, backwards and border + innerHeight - fillLength or border)
+        width, height = fillLength, innerHeight
     end
 
-    self.fill.hidden = fillLength <= 0
+    if self.fillAlongRow and backwards then
+        x = border + innerWidth - fillLength
+    elseif backwards then
+        y = border + innerHeight - fillLength
+    end
+
+    self.fill:SetSize(width, height)
+    self.fill:SetPos(x, y)
+    -- Only over the fill: over the empty part it lightens the background grey.
+    self.textureLayer:ClipTo(x, y, width, height)
+
+    -- Shown again, the fill loses its place in the stack and can cover the
+    -- texture and ticks, so they're put back over it next frame.
+    local isEmpty = fillLength <= 0
+    if self.fill.hidden and not isEmpty then
+        self.partsMade = true
+    end
+
+    self.fill.hidden = isEmpty
 end
 
 --- Draws the current values: hiding, fill, ticks and texts.

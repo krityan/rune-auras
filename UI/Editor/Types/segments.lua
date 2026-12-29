@@ -8,6 +8,7 @@ local growDirections = require("Auras/Helpers/grow-directions")
 local choiceCombo = require("UI/Controls/choice-combo")
 local colourInput = require("UI/Controls/colour-input")
 local numberInput = require("UI/Controls/number-input")
+local texturePicker = require("UI/Controls/texture-picker")
 
 local limits = segmentsOptions.limits
 local defaults = segmentsOptions.defaults
@@ -211,11 +212,13 @@ function segmentsEditor.layout(view, aura, update)
     })
 end
 
---- The Appearance section: empty and border colours, border thickness.
+--- The Appearance section: texture, empty and border colours, border thickness.
 ---@param view EditorView
 ---@param aura SegmentsOptions
 ---@param update fun(key: string, value: any)
 function segmentsEditor.appearance(view, aura, update)
+    texturePicker.Add(view, aura.texture, function(textureID) update("texture", textureID) end)
+
     colourInput.Add(view, {
         label = "Empty colour",
         value = aura.backgroundColour,

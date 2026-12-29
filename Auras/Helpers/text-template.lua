@@ -17,6 +17,7 @@ local textTemplate = {}
 ---@field keybind string? The ability's keybind on the action bars, for $keybind.
 ---@field eofKeybind string? A special attack's Essence of Finality keybind, for $eofKeybind.
 ---@field compactValues boolean? $value and $max of 1000 or more are written as the buff bar writes counts (1.5K).
+---@field isPercent boolean? $value and $max are percentages, written with a % sign, and $percent is $value itself rather than its share of $max.
 
 ---@class TextField
 ---@field id TextFieldID
@@ -380,7 +381,8 @@ end
 
 --- $value's or $max's text: a time in the text's format for a source whose
 --- values are times, compact for a source that writes its values so (see
---- TextInfo.compactValues), otherwise the number as it is.
+--- TextInfo.compactValues), with a % sign for a percentage (see
+--- TextInfo.isPercent), otherwise the number as it is.
 ---@param value any
 ---@param style TextStyle
 ---@param info TextInfo?
@@ -391,23 +393,36 @@ local function valueText(value, style, info)
         return timeText(value, style)
     end
 
+    local isPercent = info ~= nil and info.isPercent and type(value) == "number"
+    if isPercent then
+        return plainText(value) .. "%"
+    end
+
     local compact = info ~= nil and info.compactValues and compactValue(value)
     return compact or plainText(value)
 end
 
 --- The value as a percentage of the max, rounded to `decimals` (0 to
 --- MAX_PERCENT_DECIMALS; anything else is brought within them). A max of 0
---- reads 0%.
+--- reads 0%. A value that's a percentage already (see TextInfo.isPercent)
+--- is written as it is.
 ---@param curr any
 ---@param max any
 ---@param decimals any
+---@param info TextInfo?
 ---@return string
-local function percentText(curr, max, decimals)
+local function percentText(curr, max, decimals, info)
     if type(curr) ~= "number" or type(max) ~= "number" then
         return ""
     end
 
-    local percent = max > 0 and curr / max * 100 or 0
+    local percent = 0
+    if info ~= nil and info.isPercent then
+        percent = curr
+    elseif max > 0 then
+        percent = curr / max * 100
+    end
+
     decimals = math.floor(tonumber(decimals) or 0)
     decimals = math.max(0, math.min(textTemplate.MAX_PERCENT_DECIMALS, decimals))
     return string.format(PERCENT_FORMATS[decimals + 1], percent)
@@ -465,7 +480,7 @@ local function fieldText(field, style, curr, max, stacks, name, ammo, info)
     end
 
     if field == "percent" then
-        return percentText(curr, max, style.percentDecimals)
+        return percentText(curr, max, style.percentDecimals, info)
     end
 
     if field == "stacks" or field == "charges" then

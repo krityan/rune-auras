@@ -114,7 +114,7 @@ local KEYS = {
     "sourceOptions", "hideWithoutSpecial", "rememberSpecial", "percentDecimals",
     "hideWhenReady", "timeFormat", "bareSeconds", "fullTicks", "iconSprite", "iconItem", "hands", "number",
     "fillDirection", "animations", "durationMs", "side", "count", "sounds", "sound", "channel", "volume",
-    "showQueued", "stacksPerSegment", "showPartial", "endTiming",
+    "showQueued", "stacksPerSegment", "showPartial", "endTiming", "scale", "texture",
 }
 local LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 -- Field name to its code, and code to its name.

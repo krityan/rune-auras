@@ -3,6 +3,7 @@
 -- Kept apart from the drawing code so reading them doesn't load it.
 
 local maths = require("Auras/Helpers/maths")
+local textures = require("Auras/Displays/Options/textures")
 
 local clamp = maths.Clamp
 
@@ -23,6 +24,7 @@ local clamp = maths.Clamp
 ---@field backgroundColour integer
 ---@field borderColour integer
 ---@field borderThickness integer
+---@field texture TextureID Shading drawn over each segment's inside (see Auras/Displays/Options/textures).
 
 ---@class SegmentsDisplayOptions: DisplayOptions
 local segmentsOptions = {}
@@ -48,6 +50,7 @@ segmentsOptions.defaults = {
     backgroundColour = 0x000000B4,
     borderColour = 0x000000FF,
     borderThickness = 1,
+    texture = textures.NONE,
     width = 100,
     height = 12,
 }

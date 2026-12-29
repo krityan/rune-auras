@@ -1,5 +1,5 @@
 -- The aura editor's Display tab: what the aura is and how it's drawn, in
--- sections (General, Size, Appearance, Text or text nodes, Layout,
+-- sections (General, Size, Appearance, Text or text nodes, Layout, Scale,
 -- Position). Display types add their controls through their TypeEditor.
 
 local anchors = require("Auras/Helpers/anchors")
@@ -22,6 +22,8 @@ local displayTab = {}
 local SECTION_GAP = uiConstants.SECTION_GAP
 -- How far a text node can sit from its anchor, either way.
 local TEXT_OFFSET_RANGE = 200
+-- The decimals an aura's offset fields show in a group drawn bigger.
+local OFFSET_DECIMALS = 1
 local BUTTON_WIDTH = 150
 local ADD_BUTTON_WIDTH = 200
 -- Passed to edit for a change that adds or removes controls, so the tab is rebuilt.
@@ -242,8 +244,21 @@ local function buildTextOptions(view, textHolder, update, showOption, context, s
     })
 end
 
+--- How many times bigger an aura draws: its group's scale times those of
+--- the groups around it, or 1 at the top level.
+---@param aura Aura
+---@return number
+local function drawnScale(aura)
+    if aura.group == nil then
+        return 1
+    end
+
+    return auraStore.ContentScale(auraStore.Get(aura.group))
+end
+
 --- The X/Y offsets' ranges: what keeps the aura on screen at the top level,
---- or up to a screen's width or height either way from its group's point.
+--- or up to a screen's width or height either way from its group's point,
+--- in the group's units (see drawnScale).
 ---@param aura Aura
 ---@param screenSize ScreenSizeFunction
 ---@return number? minX nil if the game area's size is unknown.
@@ -257,7 +272,9 @@ local function positionRange(aura, screenSize)
     end
 
     if aura.group ~= nil then
-        return -parentWidth, parentWidth, -parentHeight, parentHeight
+        local scale = drawnScale(aura)
+        local reachX, reachY = parentWidth / scale, parentHeight / scale
+        return -reachX, reachX, -reachY, reachY
     end
 
     local width, height = screenSize(aura)
@@ -424,6 +441,10 @@ local function buildPositionOptions(view, aura, update, context)
     -- plain fields.
     local minX, maxX, minY, maxY = positionRange(aura, context.screenSize)
     local sizeKnown = minX ~= nil
+    -- Drawn bigger, a whole unit is several pixels, so the offsets show
+    -- the tenths they're kept to (see anchors.RoundOffset).
+    local isDrawnBigger = drawnScale(aura) > 1
+    local decimals = isDrawnBigger and OFFSET_DECIMALS or 0
     positionInputs = {
         x = numberInput.Add(view, {
             label = "X offset",
@@ -432,6 +453,7 @@ local function buildPositionOptions(view, aura, update, context)
             max = maxX,
             slider = sizeKnown,
             negative = minX == nil or minX < 0,
+            decimals = decimals,
             onChange = function(value) update("x", value) end,
         }),
         y = numberInput.Add(view, {
@@ -441,6 +463,7 @@ local function buildPositionOptions(view, aura, update, context)
             max = maxY,
             slider = sizeKnown,
             negative = minY == nil or minY < 0,
+            decimals = decimals,
             onChange = function(value) update("y", value) end,
         }),
     }
@@ -539,23 +562,6 @@ local function buildDisplayType(aura, context)
             -- Type-specific options below depend on the display type.
             context.requestRebuild()
         end,
-    })
-end
-
---- The note above several auras edited together: how many, and that a
---- change overwrites every one.
----@param aura Aura The first of them.
----@param context EditorTabContext
----@param shared SharedEdit
-local function addSharedNote(aura, context, shared)
-    local displayType = displayTypes.Get(aura.display)
-    local text = formatStr("Editing {} {} auras, changes overwrite all auras", #shared.auraIDs,
-        displayType ~= nil and displayType.label or "")
-    context.view():AddText({
-        text = text,
-        height = HINT_HEIGHT,
-        maxLines = HINT_LINES,
-        colour = uiConstants.MUTED_RGBA,
     })
 end
 
@@ -667,10 +673,6 @@ function displayTab.Build(aura, context)
         end
     end
 
-    if shared ~= nil then
-        addSharedNote(aura, context, shared)
-    end
-
     buildDisplayType(aura, context)
 
     if typeEditor.size ~= nil then
@@ -719,6 +721,12 @@ function displayTab.Build(aura, context)
     if typeEditor.layout ~= nil then
         context.section("layout", "Layout", function(view)
             typeEditor.layout(view, aura, update)
+        end)
+    end
+
+    if typeEditor.scale ~= nil then
+        context.section("scale", "Scale", function(view)
+            typeEditor.scale(view, aura, update)
         end)
     end
 

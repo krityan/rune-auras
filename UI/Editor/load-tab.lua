@@ -1,7 +1,8 @@
 -- The aura editor's Load tab: what decides whether the aura loads (see
--- AuraLoad). Each option is a checkbox with its value below.
+-- AuraLoad). Each option is a checkbox with its value below. For several
+-- auras edited together it shows the first's, and each change is made to
+-- all of them (see setEnabled and editSetting).
 
-local auraStore = require("Auras/Store/aura-store")
 local loadOptions = require("Auras/Registries/load-options")
 local choiceCombo = require("UI/Controls/choice-combo")
 local comparisonInput = require("UI/Controls/comparison-input")
@@ -9,6 +10,7 @@ local splitRow = require("UI/Controls/split-row")
 local itemPicker = require("UI/Controls/item-picker")
 local heroIcons = require("UI/Controls/hero-icons")
 local wornEquipment = require("GameData/Trackers/worn-equipment")
+local itemVariants = require("GameData/Catalogues/item-variants")
 local uiConstants = require("UI/ui-constants")
 
 local loadTab = {}
@@ -22,24 +24,68 @@ local GAP = uiConstants.GAP
 local DELETE_SPACE = BUTTON_SIZE + GAP
 local HALF = splitRow.HALF
 
---- The aura's setting for an option, made (off, at its default, or with no
---- lines) if missing.
+--- A copy of a list of items or lines, each line copied too, so no two
+--- auras share one.
+---@param list (integer|LoadLine)[]
+---@return (integer|LoadLine)[]
+local function copyList(list)
+    local copied = {}
+    for index, entry in ipairs(list) do
+        if type(entry) == "table" then
+            local line = {}
+            for key, value in pairs(entry) do
+                line[key] = value
+            end
+
+            entry = line
+        end
+
+        copied[index] = entry
+    end
+
+    return copied
+end
+
+--- A copy of a setting, its lists copied too.
+---@param setting LoadSetting
+---@return LoadSetting
+local function copySetting(setting)
+    local copied = {}
+    for key, value in pairs(setting) do
+        copied[key] = value
+    end
+
+    copied.items = setting.items and copyList(setting.items)
+    copied.lines = setting.lines and copyList(setting.lines)
+    return copied
+end
+
+--- An aura's setting for an option, made if missing: a copy of the setting
+--- shown, so it matches what the tab shows, or otherwise off, at its
+--- default or with no lines.
 ---@param aura Aura Changed in place.
 ---@param option LoadOption
+---@param shown LoadSetting? The shown aura's setting; nil if it has none.
 ---@return LoadSetting
-local function settingFor(aura, option)
+local function settingFor(aura, option, shown)
     aura.load = aura.load or {}
     aura.load.options = aura.load.options or {}
     local setting = aura.load.options[option.id]
-    if setting == nil then
+    if setting ~= nil then
+        return setting
+    end
+
+    if shown ~= nil then
+        setting = copySetting(shown)
+    else
         setting = { enabled = false }
-        aura.load.options[option.id] = setting
 
         if not option.hasLines then
             setting.value = loadOptions.DefaultValue(option)
         end
     end
 
+    aura.load.options[option.id] = setting
     return setting
 end
 
@@ -61,22 +107,75 @@ end
 --- A fixed option's controls as they're built: what each one reads and changes.
 ---@class OptionRow
 ---@field view EditorView
----@field aura Aura
+---@field aura Aura The aura, or the first of several: the one shown.
 ---@field option LoadOption
 ---@field saved LoadSetting? nil until the option is first ticked.
----@field edit fun(change: fun(), rebuild: boolean?)
+---@field edit fun(change: fun(aura: Aura), rebuild: boolean?) Changes each aura edited, then saves and reports it.
 ---@field value any? The saved value.
 ---@field halfWidth number? Set once the option is ticked.
 ---@field rightX number? Where the right half starts.
 ---@field middleX number? Where "is" goes, for an option with lines (see splitRow.Halves).
 
---- Saves one field of an option's setting.
+--- The shown aura's setting for the row's option, as it is now.
+---@param row OptionRow
+---@return LoadSetting? setting nil if it has none.
+local function shownSetting(row)
+    local load = row.aura.load
+    return load and load.options and load.options[row.option.id]
+end
+
+--- Ticks or unticks an option on each aura edited (see settingFor), which
+--- rebuilds the tab. Unticking skips an aura without a setting for the
+--- option, which is off already.
+---@param row OptionRow
+---@param enabled boolean
+local function setEnabled(row, enabled)
+    local shown = shownSetting(row)
+    row.edit(function(stored)
+        local load = stored.load
+        local hasSetting = load ~= nil and load.options ~= nil and load.options[row.option.id] ~= nil
+        if enabled or hasSetting then
+            settingFor(stored, row.option, shown).enabled = enabled
+        end
+    end, REBUILD)
+end
+
+--- Changes an option's setting on each aura edited (see settingFor), and
+--- ticks it on each: the controls for its value show only while it's
+--- ticked on the shown aura, so an edit to them is to an option that's on.
+---@param row OptionRow
+---@param change fun(setting: LoadSetting) Changes the setting in place.
+---@param rebuild boolean? REBUILD for a change that adds or removes controls.
+local function editSetting(row, change, rebuild)
+    local shown = shownSetting(row)
+    row.edit(function(stored)
+        local setting = settingFor(stored, row.option, shown)
+        change(setting)
+        setting.enabled = true
+    end, rebuild)
+end
+
+--- Saves one field of an option's setting on each aura edited (see editSetting).
 ---@param row OptionRow
 ---@param field string A LoadSetting field.
 ---@param value any
 ---@param rebuild boolean? REBUILD for a change that adds or removes controls.
 local function setField(row, field, value, rebuild)
-    row.edit(function() settingFor(row.aura, row.option)[field] = value end, rebuild)
+    editSetting(row, function(setting) setting[field] = value end, rebuild)
+end
+
+--- Changes the shown aura's list of items or lines, and gives each aura
+--- edited the result (see editSetting): a place in lists that differ means
+--- nothing, so the list is edited as one setting. Only called while the
+--- option is ticked, so the shown aura has a setting.
+---@param row OptionRow
+---@param field "items"|"lines"
+---@param change fun(list: (integer|LoadLine)[]) Changes the list in place.
+---@param rebuild boolean? REBUILD for a change that adds or removes controls.
+local function editList(row, field, change, rebuild)
+    local list = copyList(shownSetting(row)[field] or {})
+    change(list)
+    editSetting(row, function(setting) setting[field] = copyList(list) end, rebuild)
 end
 
 --- Places a control in the right half of the row, on the same line.
@@ -106,7 +205,7 @@ local function addCheckbox(row, enabled, isFirst)
     }, {
         marginTop = not isFirst and ITEM_GAP or nil,
         onChange = function(_, _, _, selected)
-            setField(row, "enabled", selected == true, REBUILD)
+            setEnabled(row, selected == true)
         end,
     })
 end
@@ -137,8 +236,7 @@ local function addValueCombo(row, choices, isSplit)
 
             -- A new slot clears the items, none of which can be worn there,
             -- and the item pickers are rebuilt for it.
-            row.edit(function()
-                local setting = settingFor(row.aura, row.option)
+            editSetting(row, function(setting)
                 setting.value, setting.items = choiceID, nil
             end, REBUILD)
         end,
@@ -185,23 +283,23 @@ local function addWornCombo(row)
     }))
 end
 
---- Changes Item equipped's list of items, then rebuilds the tab to show it.
+--- Changes Item equipped's list of items (see editList), then rebuilds
+--- the tab to show it.
 ---@param row OptionRow
----@param change fun(items: integer[]) Changes the saved list in place.
+---@param change fun(items: integer[]) Changes the list in place.
 local function editItems(row, change)
-    row.edit(function()
-        local setting = settingFor(row.aura, row.option)
-        setting.items = setting.items or {}
-        change(setting.items)
-    end, REBUILD)
+    editList(row, "items", change, REBUILD)
 end
 
+--- Whether an item is in Item equipped's list already, or one of its
+--- family's other bases is, which covers the same items.
 ---@param items integer[]
 ---@param itemID integer
 ---@return boolean
 local function isListed(items, itemID)
+    local listedID = itemVariants.ListedID(itemID)
     for _, listed in ipairs(items) do
-        if listed == itemID then
+        if itemVariants.ListedID(listed) == listedID then
             return true
         end
     end
@@ -280,25 +378,21 @@ local function addItemList(row)
     itemPicker.AddWornButton(row.view, slot, function(itemID) addItem(row, itemID) end)
 end
 
---- Changes an option's lines, then rebuilds the tab to show them.
+--- Changes an option's lines (see editList), then rebuilds the tab to show them.
 ---@param row OptionRow
----@param change fun(lines: LoadLine[]) Changes the saved lines in place.
+---@param change fun(lines: LoadLine[]) Changes the lines in place.
 local function editLines(row, change)
-    row.edit(function()
-        local setting = settingFor(row.aura, row.option)
-        setting.lines = setting.lines or {}
-        change(setting.lines)
-    end, REBUILD)
+    editList(row, "lines", change, REBUILD)
 end
 
---- Saves one field of an option's line, without rebuilding: the control
---- that changed it already shows it.
+--- Saves one field of an option's line (see editList), without
+--- rebuilding: the control that changed it already shows it.
 ---@param row OptionRow
 ---@param index integer The line's place.
 ---@param field string A LoadLine field.
 ---@param value any
 local function setLineField(row, index, field, value)
-    row.edit(function() settingFor(row.aura, row.option).lines[index][field] = value end)
+    editList(row, "lines", function(lines) lines[index][field] = value end)
 end
 
 --- Adds a line of an option with lines: its choice, then "is" and what it
@@ -390,7 +484,7 @@ end
 ---@param aura Aura
 ---@param option LoadOption
 ---@param isFirst boolean Whether it's the first, with no gap above.
----@param edit fun(change: fun(), rebuild: boolean?)
+---@param edit fun(change: fun(aura: Aura), rebuild: boolean?)
 local function buildOption(view, aura, option, isFirst, edit)
     local load = aura.load
     local saved = load and load.options and load.options[option.id]
@@ -429,20 +523,16 @@ local function buildOption(view, aura, option, isFirst, edit)
     end
 end
 
---- Builds the tab for an aura.
----@param aura Aura
+--- Builds the tab for an aura, or for several edited together.
+---@param aura Aura The aura, or the first of several.
 ---@param context EditorTabContext
 function loadTab.Build(aura, context)
-    local auraID = aura.id
-
-    --- Makes a change to the aura's load, then saves and reports it.
-    ---@param change fun()
+    --- Makes a change to each aura's load, then saves and reports it.
+    ---@param change fun(aura: Aura)
     ---@param rebuild boolean? Rebuild the tab after, for a change that adds or removes controls.
     local function edit(change, rebuild)
-        if change ~= nil then
-            auraStore.Edit(auraID, change)
-            context.onChanged()
-        end
+        context.editAuras(change)
+        context.onChanged()
 
         if rebuild then
             context.requestRebuild()

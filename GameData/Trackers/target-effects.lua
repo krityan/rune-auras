@@ -1,6 +1,6 @@
 -- Debuffs on the player's current target that aren't timed from a use (the
 -- target debuff catalogue's OTHER): whether each shows on the target info
--- panel. Who applied one, or when, can't be seen.
+-- panel, and the number on it. Who applied one, or when, can't be seen.
 
 local playerTarget = require("GameData/Trackers/player-target")
 local targetDebuffCatalogue = require("GameData/Catalogues/target-debuff-catalogue")
@@ -17,9 +17,12 @@ local ABSENT_READS = 2
 ---@class ShownEffect
 ---@field target integer The target's NPC uid.
 ---@field absentReads integer Reads in a row without its icon.
+---@field number integer The number on its icon as last read (stacks or a percentage): 1 while it shows none.
 
 ---@type table<string, ShownEffect> Entry key to the effect, while it shows.
 local shown = {}
+---@type table<string, integer> Entry key to the most its number has been this session, for its max, as a stacking buff has.
+local mostNumbers = {}
 
 --- Follows the panel once a server tick: an effect starts when its icon
 --- first shows on the current target, and ends after enough reads without
@@ -47,6 +50,8 @@ local function onServerTick()
         if icons[entry.icon] then
             effect = effect or { target = current, absentReads = 0 }
             effect.absentReads = 0
+            effect.number = targetPanel.Number(entry.icon) or 1
+            mostNumbers[entry.key] = math.max(mostNumbers[entry.key] or 0, effect.number)
         elseif effect ~= nil and not isPanelFull then
             effect.absentReads = effect.absentReads + 1
 
@@ -73,18 +78,26 @@ local function shownOnCurrent(entry)
     return effect
 end
 
---- Whether an effect shows on the current target, as 1 of 1 or 0 of 1.
+--- An effect on the current target, read as a stacking buff reads: the
+--- number on its icon (1 while it shows none) over the most it's been this
+--- session, with no cap for a percentage; 0 of 0 while it's off.
 ---@param entry TargetEffectEntry
 ---@return number curr
 ---@return number max
+---@return nil unrounded
+---@return integer stacks The same number, for $stacks.
 function targetEffects.Read(entry)
-    local isShown = shownOnCurrent(entry) ~= nil
-    return isShown and 1 or 0, 1
+    local effect = shownOnCurrent(entry)
+    if effect == nil then
+        return 0, 0, nil, 0
+    end
+
+    return effect.number, mostNumbers[entry.key], nil, effect.number
 end
 
---- Forgets the effects, e.g. on leaving the game.
+--- Forgets the effects and the most each number has been, e.g. on leaving the game.
 function targetEffects.Reset()
-    shown = {}
+    shown, mostNumbers = {}, {}
 end
 
 --- Starts reading the panel each server tick. Call once, at load.

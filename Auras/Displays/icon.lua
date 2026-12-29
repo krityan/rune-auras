@@ -13,6 +13,7 @@ local SourceIcon = require("Auras/Displays/Parts/source-icon")
 local abilityQueue = require("GameData/Trackers/ability-queue")
 local maths = require("Auras/Helpers/maths")
 local rectangles = require("Auras/Displays/Parts/rectangles")
+local scaling = require("Auras/Displays/Parts/scaling")
 local iconOptions = require("Auras/Displays/Options/icon")
 
 local clamp = maths.Clamp
@@ -323,14 +324,15 @@ end
 --- Sizes the square and its border, with the icon inset by the border's
 --- thickness. The border is only made once it has a thickness.
 ---@param aura IconOptions
+---@param scale number Its group scale (see scaling.Of).
 ---@private
-function Icon:layoutFrame(aura)
-    local size = clamp(aura.width or defaults.width, MIN_SIZE, MAX_SIZE)
+function Icon:layoutFrame(aura, scale)
+    local size = scaling.Size(clamp(aura.width or defaults.width, MIN_SIZE, MAX_SIZE), scale)
     self.width, self.height = size, size
     self.root:SetSize(size, size)
     self.backing:SetSize(size, size)
-    local thickestBorder = math.min(MAX_BORDER, (size - MIN_INNER_SIZE) // 2)
-    local border = clamp(aura.borderThickness or defaults.borderThickness, 0, thickestBorder)
+    local border = scaling.Border(clamp(aura.borderThickness or defaults.borderThickness, 0, MAX_BORDER), scale)
+    border = clamp(border, 0, math.max(0, (size - MIN_INNER_SIZE) // 2))
     local inner = size - border * 2
     self.inset, self.innerSize = border, inner
 
@@ -450,8 +452,9 @@ end
 function Icon:Apply(aura)
     local source = dataSources.ForAura(aura)
     local timed = source ~= nil and source.timed == true
-    self:layoutFrame(aura)
-    self.texts:Apply(aura.texts, self.width, self.height, timed)
+    local scale = scaling.Of(self)
+    self:layoutFrame(aura, scale)
+    self.texts:Apply(aura.texts, self.width, self.height, timed, scale)
     self:place(aura)
 
     -- A cooldown is "on" while running; a buff or channel is active.

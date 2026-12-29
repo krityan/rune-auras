@@ -1,11 +1,14 @@
 -- The aura editor's Sounds tab: a section per event (see aura-events), as
 -- the Animations tab has, with the game sound the aura plays when it
--- happens, its channel, and a button to preview it.
+-- happens, its channel, and a button to preview it. For several auras
+-- edited together it shows the first's, and each change is made to all of
+-- them (see event-edits).
 
 local auraStore = require("Auras/Store/aura-store")
 local auraEvents = require("Auras/Registries/aura-events")
 local sounds = require("Auras/Registries/sounds")
 local auraSounds = require("Auras/aura-sounds")
+local eventEdits = require("UI/Editor/event-edits")
 local choiceCombo = require("UI/Controls/choice-combo")
 local soundPicker = require("UI/Controls/sound-picker")
 local uiConstants = require("UI/ui-constants")
@@ -29,11 +32,13 @@ end
 --- Adds an event's section contents: the sound picker, and while a sound
 --- is picked its channel and Preview.
 ---@param view EditorView
----@param aura Aura
+---@param aura Aura The aura, or the first of several.
 ---@param event AuraEvent
----@param edit fun(change: fun(aura: Aura), rebuild: boolean?)
-local function buildEvent(view, aura, event, edit)
+---@param context EditorTabContext
+local function buildEvent(view, aura, event, context)
     local setting = aura.sounds and aura.sounds[event.id]
+    local eventEdit = eventEdits.New(aura, event, "sounds", context)
+    local edit = eventEdit.edit
 
     soundPicker.Add(view, {
         soundID = setting and setting.sound,
@@ -61,10 +66,11 @@ local function buildEvent(view, aura, event, edit)
         choices = sounds.CHANNELS,
         value = setting.channel or sounds.DEFAULT_CHANNEL,
         onChange = function(channelID)
-            edit(function(stored) stored.sounds[event.id].channel = channelID end)
+            eventEdit.setOption("channel", channelID)
         end,
     })
 
+    -- Only the one shown: several sounds at once would play over each other.
     view:AddFancyButton("Preview", function()
         local stored = auraStore.Get(aura.id)
         if stored ~= nil then
@@ -73,28 +79,15 @@ local function buildEvent(view, aura, event, edit)
     end, { width = PREVIEW_BUTTON_WIDTH, marginTop = ITEM_GAP })
 end
 
---- Builds the tab for an aura: a section for each event it can have.
----@param aura Aura
+--- Builds the tab for an aura, or for several edited together: a section
+--- for each event the first can have.
+---@param aura Aura The aura, or the first of several.
 ---@param context EditorTabContext
 function soundsTab.Build(aura, context)
-    local auraID = aura.id
-
-    --- Makes a change to the aura, then saves and reports it.
-    ---@param change fun(aura: Aura)
-    ---@param rebuild boolean? Rebuild the tab after, for a change that adds or removes controls.
-    local function edit(change, rebuild)
-        auraStore.Edit(auraID, change)
-        context.onChanged()
-
-        if rebuild then
-            context.requestRebuild()
-        end
-    end
-
     for _, event in ipairs(auraEvents.EVENTS) do
         if auraEvents.Applies(aura, event) then
             context.section("sound_" .. event.id, event.label, function(view)
-                buildEvent(view, aura, event, edit)
+                buildEvent(view, aura, event, context)
             end)
         end
     end

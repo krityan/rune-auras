@@ -1,6 +1,7 @@
 -- Segmented bar display: small bars in a row or column, one per stack or
 -- charge, filled while that many are up; a recharging charge's fills as it
--- recharges. The box fits every segment, so it doesn't move as stacks change.
+-- recharges, with an optional texture on each. The box fits every segment,
+-- so it doesn't move as stacks change.
 
 local Border = require("Auras/Displays/Parts/border")
 local dataSources = require("Auras/Registries/data-sources")
@@ -9,7 +10,10 @@ local placement = require("Auras/Displays/Parts/placement")
 local maths = require("Auras/Helpers/maths")
 local growDirections = require("Auras/Helpers/grow-directions")
 local rectangles = require("Auras/Displays/Parts/rectangles")
+local scaling = require("Auras/Displays/Parts/scaling")
+local TextureLayer = require("Auras/Displays/Parts/texture-layer")
 local segmentsOptions = require("Auras/Displays/Options/segments")
+local textures = require("Auras/Displays/Options/textures")
 
 local clamp = maths.Clamp
 local newRectangle = rectangles.Filled
@@ -22,6 +26,7 @@ local limits = segmentsOptions.limits
 ---@field background userdata
 ---@field fill userdata
 ---@field frame Border? Made once it has a thickness.
+---@field textureLayer TextureLayer Over the fill only (see clipTexture).
 ---@field row integer 0-based.
 ---@field slot integer 0-based place along its row.
 ---@field rowCount integer How many its row holds (the last may be short).
@@ -39,7 +44,9 @@ local limits = segmentsOptions.limits
 ---@class Segments: Placed
 ---@field parts SegmentPart[] Made as needed and reused.
 ---@field texts TextNodes The progress text: drawn beside the root (see Placed.overlay), over the recharging segment.
+---@field scale number Its group scale as last laid out (see SegmentLayout.scale); set by Apply.
 ---@field textList TextNode[] The progress text's one node, or none.
+---@field hasTexture boolean Its aura has a texture, so a fill shown again restacks it (see showFill).
 local Segments = {}
 Segments.__index = Segments
 placement.Mixin(Segments)
@@ -92,6 +99,7 @@ function Segments:segmentPart(index)
             layer = layer,
             background = newRectangle(layer, 0),
             fill = newRectangle(layer, 0),
+            textureLayer = TextureLayer.new(layer),
         }
         self.parts[index] = part
     end
@@ -133,15 +141,20 @@ end
 ---@field total number? With sizeBy "total".
 ---@field rowLength number
 ---@field border integer
+---@field scale number Its group scale, which the sizes and spacing are at.
 
---- Works out the layout from an aura's options, and sizes the full box.
+--- Works out the layout from an aura's options at its group scale (see
+--- scaling.Of), and sizes the full box.
 ---@param aura SegmentsOptions
 ---@return SegmentLayout
 ---@private
 function Segments:computeLayout(aura)
-    local count, perRow, spacing = segmentsOptions.RowOptions(aura)
+    local scale = scaling.Of(self)
+    local count, perRow, unscaledSpacing = segmentsOptions.RowOptions(aura)
+    local spacing = scaling.Length(unscaledSpacing, scale)
     local segmentWidth = clamp(aura.segmentWidth or defaults.segmentWidth, limits.minSize, limits.maxWidth)
     local segmentHeight = clamp(aura.segmentHeight or defaults.segmentHeight, limits.minSize, limits.maxHeight)
+    segmentWidth, segmentHeight = scaling.Size(segmentWidth, scale), scaling.Size(segmentHeight, scale)
     local grow = aura.grow or defaults.grow
     local horizontal = growDirections.IsHorizontal(grow)
 
@@ -153,6 +166,8 @@ function Segments:computeLayout(aura)
     if aura.sizeBy == "total" then
         total = clamp(math.floor(aura.totalLength or defaults.totalLength), segmentsOptions.MinimumTotal(aura),
             limits.maxTotal)
+        -- Still at least a pixel a segment once scaled.
+        total = math.max(scaling.Length(total, scale), perRow + (perRow - 1) * spacing)
     end
 
     local rowLength = total or (perRow * alongSize + (perRow - 1) * spacing)
@@ -166,11 +181,12 @@ function Segments:computeLayout(aura)
 
     local _, firstLength = slotSpan(0, perRow, alongSize, total, spacing)
     local smallest = math.min(acrossSize, firstLength)
-    local thickestBorder = math.min(limits.maxBorder, (smallest - MIN_INNER_SIZE) // 2)
+    local border = scaling.Border(clamp(aura.borderThickness or defaults.borderThickness, 0, limits.maxBorder), scale)
     return {
         count = count, perRow = perRow, horizontal = horizontal, centred = growDirections.IsCentred(grow), grow = grow,
         alongSize = alongSize, acrossSize = acrossSize, spacing = spacing, total = total, rowLength = rowLength,
-        border = clamp(aura.borderThickness or defaults.borderThickness, 0, thickestBorder),
+        border = clamp(border, 0, math.max(0, (smallest - MIN_INNER_SIZE) // 2)),
+        scale = scale,
     }
 end
 
@@ -196,6 +212,27 @@ local function alongSpan(layout, slot, rowCount)
     end
 
     return slotSpan(slot, perRow, alongSize, total, spacing)
+end
+
+--- Shows a segment's texture only over its fill, and none while the fill
+--- is hidden: over the empty part it lightens the background grey.
+---@param part SegmentPart
+---@param x number Where the fill is, in the segment.
+---@param y number
+---@param width number
+---@param height number
+local function clipTexture(part, x, y, width, height)
+    if part.fill.hidden then
+        width, height = 0, 0
+    end
+
+    part.textureLayer:ClipTo(x, y, width, height)
+end
+
+--- Shows a segment's texture over its whole inside, where a full fill is.
+---@param part SegmentPart
+local function clipTextureWhole(part)
+    clipTexture(part, part.border, part.border, part.innerWidth, part.innerHeight)
 end
 
 --- Fills part of a segment along the grow direction, from the end it grows
@@ -224,6 +261,7 @@ local function fillPartway(part, progress)
     fill:SetPos(x, y)
     fill:SetSize(width, height)
     fill.hidden = width <= 0 or height <= 0
+    clipTexture(part, x, y, width, height)
 end
 
 --- Gives a segment its whole fill back, after recharging.
@@ -231,6 +269,7 @@ end
 local function fillWhole(part)
     part.fill:SetPos(part.border, part.border)
     part.fill:SetSize(part.innerWidth, part.innerHeight)
+    clipTextureWhole(part)
 end
 
 --- Places and styles one segment.
@@ -273,6 +312,35 @@ function Segments:layoutSegment(index, layout, aura)
     fillWhole(part)
     part.fill.rgba = aura.colour
     part.layer.hidden = false
+    local isRound = false
+    if part.textureLayer:Apply(aura.texture, isRound, border, border, part.innerWidth, part.innerHeight) then
+        self.partsMade = true
+    end
+end
+
+--- Notes a segment's fill shown again: it loses its place in the stack and
+--- can cover the segment's texture, which is put back over it next frame.
+---@param part SegmentPart
+---@param wasHidden boolean Whether the fill was hidden before the change.
+---@private
+function Segments:showFill(part, wasHidden)
+    if self.hasTexture and wasHidden and not part.fill.hidden then
+        self.partsMade = true
+    end
+end
+
+--- The frame after a part was made or shown again (see partsMade), puts
+--- each segment's texture back over its fill.
+function Segments:RaiseParts()
+    if not self.partsMade then
+        return
+    end
+
+    self.partsMade = false
+
+    for index = 1, self.count do
+        self.parts[index].textureLayer:Raise()
+    end
 end
 
 --- The progress text's node, from the aura's text options, centred on
@@ -316,7 +384,9 @@ function Segments:Apply(aura)
     end
 
     self.count, self.perRow, self.centred = layout.count, layout.perRow, layout.centred
+    self.scale = layout.scale
     self.showEmpty = aura.showEmpty ~= false
+    self.hasTexture = textures.ID(aura.texture) ~= textures.NONE
     self.recharges = segmentsOptions.Recharges(dataSources.ForAura(aura))
     self.stacksPerSegment = segmentsOptions.StacksPerSegment(aura, self.recharges)
     self.showPartial = aura.showPartial ~= false
@@ -461,7 +531,7 @@ function Segments:placeText(part)
         self.textPart = part
         -- Only a timed source recharges, which the progress text needs.
         local timed = self.recharges
-        self.texts:Apply(self.textList, part.width, part.height, timed)
+        self.texts:Apply(self.textList, part.width, part.height, timed, self.scale)
     end
 
     self.overlayX, self.overlayY = part.layer.x, part.layer.y
@@ -489,8 +559,11 @@ function Segments:redraw()
 
     if onlyRecharged then
         -- None when every segment is already filled (fewer than the charges).
-        if self.partwayIndex ~= nil then
-            fillPartway(self.parts[self.partwayIndex], progress)
+        local part = self.partwayIndex ~= nil and self.parts[self.partwayIndex] or nil
+        if part ~= nil then
+            local wasHidden = part.fill.hidden
+            fillPartway(part, progress)
+            self:showFill(part, wasHidden)
         end
 
         return
@@ -509,12 +582,17 @@ function Segments:redraw()
         local isFilled = self:isSegmentFilled(index, part, filled)
         local isRecharging = index == rechargingIndex
         part.isFilled = isFilled or isRecharging
+        local wasHidden = part.fill.hidden
         part.fill.hidden = not isFilled
         part.layer.hidden = not (isFilled or isRecharging or showEmpty)
 
         if isRecharging then
             fillPartway(part, progress)
+        else
+            clipTextureWhole(part)
         end
+
+        self:showFill(part, wasHidden)
     end
 
     -- In a dynamic group with empty segments hidden, only the filled ones

@@ -5,6 +5,7 @@ local conditions = require("Auras/Registries/conditions")
 local playerState = require("GameData/Trackers/player-state")
 local abilityUnlocks = require("GameData/Trackers/ability-unlocks")
 local wornEquipment = require("GameData/Trackers/worn-equipment")
+local itemVariants = require("GameData/Catalogues/item-variants")
 
 local loadOptions = {}
 
@@ -22,7 +23,7 @@ local loadOptions = {}
 ---@class LoadSetting
 ---@field enabled boolean Only tested while enabled.
 ---@field value any The choice it must match; nil for an option with lines.
----@field items integer[]? For an option that picks items (Item equipped): the items tested against what's worn in the slot `value` names; nil or empty until one is picked.
+---@field items integer[]? For an option that picks items (Item equipped): the items tested against what's worn in the slot `value` names, a base item covering its variants (itemVariants.Covers); nil or empty until one is picked.
 ---@field worn boolean? For an option that picks items: false passes while none of them is worn in the slot; nil or true while one is.
 ---@field hands HandsChoice? For an option that picks hands (Weapon style): how the weapons must be held; nil for any.
 ---@field lines LoadLine[]? For an option with lines (Skill level, Ability unlocked): every one must pass; nil or empty until one is added.
@@ -82,7 +83,8 @@ loadOptions.DEFAULT_OP = "ge"
 loadOptions.DEFAULT_NUMBER = 0
 
 --- Whether one of the items picked for a slot is worn there, or none is,
---- as the setting asks. Nothing picked yet passes, so ticking the option
+--- as the setting asks. A base item picked covers its variants (see
+--- itemVariants.Covers). Nothing picked yet passes, so ticking the option
 --- doesn't unload the aura while it's set up.
 ---@param setting LoadSetting
 ---@return boolean
@@ -96,7 +98,7 @@ local function isWornAsPicked(setting)
     local wornID = slot ~= nil and wornEquipment.Item(slot) or nil
     local isListed = false
     for _, itemID in ipairs(items) do
-        if itemID == wornID then
+        if itemVariants.Covers(itemID, wornID) then
             isListed = true
             break
         end

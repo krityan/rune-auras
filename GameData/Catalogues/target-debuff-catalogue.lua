@@ -206,11 +206,13 @@ targetDebuffCatalogue.ENTRIES = {
 
 --- A debuff a player can put on an enemy that isn't timed from a use, as
 --- whatever applies it can't be followed: only whether its icon is on the
---- target info panel.
+--- target info panel, and the number shown on it (stacks or a percentage).
 ---@class TargetEffectEntry
 ---@field key string Stable: part of the source id, and unique among ENTRIES' keys too.
 ---@field name string
 ---@field icon integer The sprite the target info panel shows while it's on (its struct's COMBATV2_ABILITY_ICON).
+---@field buffStruct string? The debuff's struct, where the buff catalogue would list it as the player's. It's left out of that list, and auras saved with that source follow this one.
+---@field isPercent boolean? Its number is a percentage (its struct's COMBATV2_BUFF_USES_STACKS_PERCENT), so text writes it with a % sign.
 
 -- Every effect sharing a sprite shows as one: Bleeding's is also Dismember's,
 -- and Pulverised's also Lesser Pulverised's. Pulverised is also an ability's debuff,
@@ -227,6 +229,14 @@ targetDebuffCatalogue.OTHER = {
     { key = "death_mark", name = "Death Mark", icon = 30100 },
     { key = "extreme_vulnerability", name = "Extreme Vulnerability", icon = 30092 },
     { key = "incendiary_shot", name = "Incendiary Shot", icon = 14252 },
+    { key = "base_hit_chance", name = "Base Hit Chance Increased", icon = 9228 },
+    {
+        key = "evolving_toxin",
+        name = "Evolving Toxin",
+        icon = 19118,
+        buffStruct = "COMBATV2_DINARROW_BIK_DUMMY_ABILITY",
+        isPercent = true,
+    },
     { key = "attack_drained", name = "Attack Stat Reduced", icon = 25831 },
     { key = "strength_drained", name = "Strength Stat Reduced", icon = 25832 },
     { key = "defence_drained", name = "Defence Stat Reduced", icon = 25833 },
@@ -234,5 +244,19 @@ targetDebuffCatalogue.OTHER = {
     { key = "magic_drained", name = "Magic Stat Reduced", icon = 25836 },
     { key = "necromancy_drained", name = "Necromancy Stat Reduced", icon = 30213 },
 }
+
+--- Whether a debuff struct goes on the target, so isn't the player's (see
+--- TargetEffectEntry.buffStruct).
+---@param structName string
+---@return boolean
+function targetDebuffCatalogue.IsOnTarget(structName)
+    for _, entry in ipairs(targetDebuffCatalogue.OTHER) do
+        if entry.buffStruct == structName then
+            return true
+        end
+    end
+
+    return false
+end
 
 return targetDebuffCatalogue

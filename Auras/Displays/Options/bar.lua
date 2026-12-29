@@ -2,6 +2,8 @@
 -- store and the editor. Kept apart from the drawing code (Auras/Displays/bar)
 -- so reading them doesn't load it.
 
+local textures = require("Auras/Displays/Options/textures")
+
 --- A bar aura's options.
 ---@class BarOptions: Aura
 ---@field backgroundColour integer
@@ -15,6 +17,7 @@
 ---@field iconSide "left"|"right"
 ---@field showTicks boolean Marks at each 0.6s server tick, for timed sources.
 ---@field tickColour integer
+---@field texture TextureID Shading drawn over the inside (see Auras/Displays/Options/textures).
 
 ---@type DisplayOptions
 local barOptions = {}
@@ -36,6 +39,7 @@ barOptions.defaults = {
     iconSide = "left",
     showTicks = false,
     tickColour = 0x000000B4,
+    texture = textures.NONE,
 }
 
 -- Width and height share a range, so a bar filling up or down can be tall.

@@ -7,7 +7,9 @@ local anchors = require("Auras/Helpers/anchors")
 local dragFollow = require("Auras/Displays/Parts/drag-follow")
 local gameText = require("Auras/Helpers/game-text")
 local gameApi = require("GameData/game-api")
+local groupOptions = require("Auras/Displays/Options/group")
 local placement = require("Auras/Displays/Parts/placement")
+local scaling = require("Auras/Displays/Parts/scaling")
 
 --- A box in the group's coordinates (the screen's).
 ---@class Bounds
@@ -15,6 +17,12 @@ local placement = require("Auras/Displays/Parts/placement")
 ---@field top number
 ---@field right number
 ---@field bottom number
+
+--- Where a group's contents are placed from, and how big they draw.
+---@class GroupPoint
+---@field x number On screen.
+---@field y number
+---@field scale number Its group's scale times those of the groups around it (see scaling.Of).
 
 --- A group's display. Its layer is the size of the game area and stays at
 --- 0, 0, so it shares the screen's coordinates; a group has no size.
@@ -157,7 +165,8 @@ function Group:SetOnMoved(callback)
         local x, y = self.point.x + movedX, self.point.y + movedY
         local outer = self.groupPoint
         if outer ~= nil then
-            callback(anchors.ScreenDelta(x - outer.x, y - outer.y))
+            local scale = outer.scale
+            callback(anchors.ScreenDelta(scaling.Unscale(x - outer.x, scale), scaling.Unscale(y - outer.y, scale)))
         else
             callback(anchors.FromScreen(self.anchor, x, y, NO_SIZE, NO_SIZE, self.width, self.height))
         end
@@ -166,8 +175,9 @@ end
 
 --- Places the group's point from its aura and restyles the box. At the top
 --- level its anchor and x/y place the point as an aura's would (for a point
---- with no size); in another group, x/y is an offset from that group's point.
----@param aura Aura
+--- with no size); in another group, x/y is an offset from that group's
+--- point, at that group's scale. Its own scale applies to its contents.
+---@param aura GroupOptions
 function Group:Apply(aura)
     self.width, self.height = self.parent.width, self.parent.height
     self.root:SetSize(self.width, self.height)
@@ -175,17 +185,20 @@ function Group:Apply(aura)
     self.anchor = aura.anchor
     local x, y
     local outer = self.groupPoint
+    local outerScale = scaling.Of(self)
     if outer ~= nil then
         local dx, dy = anchors.ScreenDelta(aura.x or 0, aura.y or 0)
-        x, y = outer.x + dx, outer.y + dy
+        x, y = outer.x + scaling.Length(dx, outerScale), outer.y + scaling.Length(dy, outerScale)
     else
         x, y = anchors.ToScreen(aura.anchor, aura.x or 0, aura.y or 0, NO_SIZE, NO_SIZE, self.width, self.height)
     end
 
-    -- A new table only when it moves: the manager re-places the contents
-    -- when their group's point is a different table.
-    if self.point == nil or self.point.x ~= x or self.point.y ~= y then
-        self.point = { x = x, y = y }
+    local scale = outerScale * groupOptions.Scale(aura.scale)
+    -- A new table only when it moves or rescales: the manager re-applies the
+    -- contents when their group's point is a different table.
+    local point = self.point
+    if point == nil or point.x ~= x or point.y ~= y or point.scale ~= scale then
+        self.point = { x = x, y = y, scale = scale }
     end
 
     self.label.content = gameText.Plain(aura.name)

@@ -2,6 +2,8 @@
 -- display, the store and the editor. Kept apart from the drawing code
 -- (Auras/Displays/orb) so reading them doesn't load it.
 
+local textures = require("Auras/Displays/Options/textures")
+
 --- An orb aura's options.
 ---@class OrbOptions: Aura
 ---@field fillStyle "linear"|"radial" Linear was "vertical" when it only filled upwards.
@@ -15,6 +17,7 @@
 ---@field hideWhenEmpty boolean Hide while the value is 0, except while unlocked.
 ---@field showIcon boolean The source's icon in the middle, under the fill, which sweeps over it like the Icon display's swipe.
 ---@field dimWhileActive boolean Grey the icon while the value is above 0 (a buff: while inactive), as the Icon display does.
+---@field texture TextureID Shading drawn over the inside (see Auras/Displays/Options/textures).
 
 ---@type DisplayOptions
 local orbOptions = {}
@@ -37,6 +40,7 @@ orbOptions.defaults = {
     hideWhenEmpty = false,
     showIcon = false,
     dimWhileActive = false,
+    texture = textures.NONE,
 }
 
 orbOptions.FILL_STYLES = {

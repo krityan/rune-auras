@@ -5,6 +5,7 @@
 local anchors = require("Auras/Helpers/anchors")
 local fading = require("Auras/Displays/Parts/fading")
 local fontCatalogue = require("GameData/Catalogues/font-catalogue")
+local scaling = require("Auras/Displays/Parts/scaling")
 local textTemplate = require("Auras/Helpers/text-template")
 
 --- A shown node's drawing state, and the style its text is written in.
@@ -133,7 +134,8 @@ end
 ---@param width number The display's box.
 ---@param height number
 ---@param timed boolean Whether the source's values are times, which the texts' time formats write.
-function TextNodes:Apply(texts, width, height, timed)
+---@param scale number The display's group scale (see scaling.Of): offsets and sizes draw that many times bigger, the font at the nearest size it has.
+function TextNodes:Apply(texts, width, height, timed, scale)
     self.width, self.height = width, height
 
     if self.layer ~= nil then
@@ -152,10 +154,12 @@ function TextNodes:Apply(texts, width, height, timed)
             local top, componentHeight = span(anchor.v, height)
             -- Offsets count right and up from the anchor.
             local dx, dy = anchors.ScreenDelta(text.x or 0, text.y or 0)
+            dx, dy = scaling.Length(dx, scale), scaling.Length(dy, scale)
             component:SetPos(SPREAD + left + dx, SPREAD + top + dy)
             component:SetSize(componentWidth, componentHeight)
+            local size = scaling.Size(text.textSize or fontCatalogue.DEFAULT_SIZE, scale)
             -- Font first: assigning a font resets the text colour.
-            component.font = fontCatalogue.Resolve(text.textFont, text.textSize)
+            component.font = fontCatalogue.Resolve(text.textFont, size)
             component.rgba = text.textColour
             -- Its content is written again on the next SetValues.
             component.content = ""

@@ -1,9 +1,10 @@
 -- Dynamic group editor controls (see TypeEditor in UI/Editor/aura-editor).
--- Like a group, it has no data source, appearance or text; it adds a
--- Layout section for how its auras are lined up.
+-- Like a group, it has no data source, appearance or text, and has its
+-- Scale section; it adds a Layout section for how its auras are lined up.
 
 local dynamicGroupOptions = require("Auras/Displays/Options/dynamic-group")
 local growDirections = require("Auras/Helpers/grow-directions")
+local groupEditor = require("UI/Editor/Types/group")
 local choiceCombo = require("UI/Controls/choice-combo")
 local numberInput = require("UI/Controls/number-input")
 
@@ -13,6 +14,7 @@ local dynamicGroupEditor = {}
 dynamicGroupEditor.usesSource = false
 dynamicGroupEditor.usesAppearance = false
 dynamicGroupEditor.usesText = false
+dynamicGroupEditor.scale = groupEditor.scale
 
 --- The Layout section: grow direction, spacing and alignment.
 ---@param view EditorView

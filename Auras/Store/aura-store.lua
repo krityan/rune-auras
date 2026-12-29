@@ -41,6 +41,7 @@ auraStore.NameBeforeCopies = auraRecord.NameBeforeCopies
 auraStore.NewText = auraTexts.New
 auraStore.NextTextKey = auraTexts.NextKey
 auraStore.ScreenPoint = auraGroups.ScreenPoint
+auraStore.ContentScale = auraGroups.ContentScale
 auraStore.Move = auraGroups.Move
 auraStore.MoveMany = auraGroups.MoveMany
 auraStore.ResetGroupOffset = auraGroups.ResetGroupOffset

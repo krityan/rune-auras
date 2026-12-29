@@ -7,6 +7,7 @@ local animationPlayer = require("Auras/Displays/Parts/animation-player")
 local dragFollow = require("Auras/Displays/Parts/drag-follow")
 local maths = require("Auras/Helpers/maths")
 local rectangles = require("Auras/Displays/Parts/rectangles")
+local scaling = require("Auras/Displays/Parts/scaling")
 
 local clamp = maths.Clamp
 
@@ -34,7 +35,7 @@ local UNLOCKED_OUTLINE_WIDTH = 1
 ---@field forceShown boolean? Shown whatever its hide options say: it's in a dynamic group that's unlocked (see SetForceShown).
 ---@field rootHidden boolean? Whether the root is hidden now.
 ---@field needsRestack boolean? Set when it's shown again; the aura manager restacks from it and clears it.
----@field partsMade boolean? Set by a display (Icon, Orb) whose part was made or shown again, so the aura manager calls RaiseParts next frame.
+---@field partsMade boolean? Set by a display (Icon, Orb, Bar, Segmented bar) whose part was made or shown again, so the aura manager calls RaiseParts next frame.
 ---@field overlay TextNodes? Drawn beside the root rather than in it, so it isn't clipped to the box (value texts); moved, hidden and raised with the root.
 ---@field overlayX number? Where the overlay's box starts in the root (a Bar's body beside its icon).
 ---@field overlayY number?
@@ -95,7 +96,7 @@ local function raise(self)
 end
 
 --- The offset a display's position is from its anchor (or its group's
---- point), to report when a drag ends.
+--- point, at the group's scale of 1), to report when a drag ends.
 ---@param self Placed
 ---@return integer x
 ---@return integer y
@@ -103,7 +104,9 @@ local function draggedOffset(self)
     local x, y = self:Position()
     local point = self.groupPoint
     if point ~= nil then
-        return anchors.ToPoint(self.anchor, x, y, self.width, self.height, point.x, point.y)
+        local offsetX, offsetY = anchors.ToPoint(self.anchor, x, y, self.width, self.height, point.x, point.y)
+        local scale = scaling.Of(self)
+        return scaling.Unscale(offsetX, scale), scaling.Unscale(offsetY, scale)
     end
 
     return anchors.FromScreen(self.anchor, x, y, self.width, self.height, self.parent.width, self.parent.height)
@@ -189,9 +192,9 @@ local function moveTo(self, left, top)
     positionRoot(self)
 end
 
---- Moves the display to the aura's anchored offset (from its group's point,
---- in a group), unless a dynamic group places it. Call in Apply, after
---- sizing self.root.
+--- Moves the display to the aura's anchored offset or, in a group, to its
+--- offset from the group's point at the group's scale, unless a dynamic
+--- group places it. Call in Apply, after sizing self.root.
 ---@param self Placed
 ---@param aura Aura
 local function place(self, aura)
@@ -202,7 +205,9 @@ local function place(self, aura)
     self.anchor = aura.anchor
     local point = self.groupPoint
     if point ~= nil then
-        self:moveTo(anchors.FromPoint(aura.anchor, aura.x or 0, aura.y or 0, self.width, self.height, point.x, point.y))
+        local scale = scaling.Of(self)
+        local x, y = (aura.x or 0) * scale, (aura.y or 0) * scale
+        self:moveTo(anchors.FromPoint(aura.anchor, x, y, self.width, self.height, point.x, point.y))
     else
         self:moveTo(anchors.ToScreen(aura.anchor, aura.x or 0, aura.y or 0,
             self.width, self.height, self.parent.width, self.parent.height))

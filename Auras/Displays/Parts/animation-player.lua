@@ -6,6 +6,7 @@ local animations = require("Auras/Registries/animations")
 local fading = require("Auras/Displays/Parts/fading")
 local gameClock = require("GameData/Trackers/game-clock")
 local rectangles = require("Auras/Displays/Parts/rectangles")
+local scaling = require("Auras/Displays/Parts/scaling")
 
 local animationPlayer = {}
 
@@ -153,7 +154,8 @@ end
 --- Draws the animations playing as they are at a Logic tick, ending those
 --- that are done. The two slots combine: opacities multiply and offsets add,
 --- and a flash fades with the display, so it can't show over a display
---- that's still faded out. A display waiting to hide (see
+--- that's still faded out. Shakes and slides move as far as the display's
+--- group scale makes them (see scaling.Of). A display waiting to hide (see
 --- placement's isWaitingToHide) hides when its Disappear animation ends,
 --- or at once with none to wait for (the tick isn't known yet).
 ---@param self Placed
@@ -188,7 +190,8 @@ local function stepAnimation(self, tick)
     setFlash(self, flash, flashColour)
     local flashOverFade = flash > 0 and alpha < 1
     setAlpha(self, alpha, flashOverFade)
-    self:setOffset(offsetX, offsetY)
+    local scale = scaling.Of(self)
+    self:setOffset(scaling.Length(offsetX, scale), scaling.Length(offsetY, scale))
 end
 
 --- Whether an animation for an event is playing.
