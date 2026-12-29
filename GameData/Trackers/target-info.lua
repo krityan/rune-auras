@@ -71,7 +71,7 @@ end
 
 --- What the text fields about the target show. A new table whenever any
 --- of it changes, so displays can tell a change by comparing tables.
----@class TargetInfo
+---@class TargetInfo: TextInfo
 ---@field name string? The target's name.
 ---@field level integer? Its combat level.
 ---@field hitChance number? The player's chance to hit it, in percent.

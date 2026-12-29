@@ -33,7 +33,7 @@ local dataSources = {}
 ---@field smooth boolean? `read` rounds its current value, and gives the unrounded one third, for a bar's Smooth fill.
 ---@field timed boolean? Values are times in seconds (cooldowns, timed buffs, channels), which bar ticks and the radial swipe need.
 ---@field state "cooldown"|"active"|nil Whether running means on cooldown or active (buffs, debuffs, channels), for the Icon display's dimming and hiding; nil for values with no on/off.
----@field onOff boolean? Only on or off (a toggled buff: 1 of 1), so a swipe has nothing to show.
+---@field onOff boolean? Has no duration: only on or off, or a count (a toggled buff, an Other target debuff), so a swipe has nothing to show.
 ---@field hasStacks boolean? A buff that reports its stack count, for $stacks.
 ---@field hasAmmo boolean? Reports its ammo from `details`, for $ammo.
 ---@field hasTarget boolean? About the player's target: reports its details from `details`, for $target, $level, $hitChance and $weakness.

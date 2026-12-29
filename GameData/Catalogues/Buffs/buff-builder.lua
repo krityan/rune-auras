@@ -6,6 +6,7 @@ local gameApi = require("GameData/game-api")
 local abilityCatalogue = require("GameData/Catalogues/ability-catalogue")
 local gameClock = require("GameData/Trackers/game-clock")
 local specialAttackCatalogue = require("GameData/Catalogues/special-attack-catalogue")
+local targetDebuffCatalogue = require("GameData/Catalogues/target-debuff-catalogue")
 local buffData = require("GameData/Catalogues/Buffs/buff-data")
 local buffNaming = require("GameData/Catalogues/Buffs/buff-naming")
 local buffVars = require("GameData/Catalogues/Buffs/buff-vars")
@@ -271,8 +272,9 @@ end
 
 --- Whether a buff or debuff is listed as a source: it has an icon and vars and
 --- is the player's, not a boss's (Rasial's Death Spark). Debuffs an ability puts
---- on the target (Dismember) aren't, and special attacks' cooldown debuffs are
---- listed as special attacks.
+--- on the target (Dismember) aren't, nor ones the target debuff catalogue
+--- lists as on the target (Evolving Toxin), and special attacks' cooldown
+--- debuffs are listed as special attacks.
 ---@param entry BuffEntry
 ---@return boolean
 function buffBuilder.IsListed(entry)
@@ -289,6 +291,7 @@ function buffBuilder.IsListed(entry)
     end
 
     return entry.ability == nil and not specialAttackCatalogue.IsCooldownDebuff(entry.structName)
+        and not targetDebuffCatalogue.IsOnTarget(entry.structName)
 end
 
 --- Gives a greater ability's buff its base buff's vars: its struct's name
