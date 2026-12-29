@@ -1,8 +1,7 @@
 -- Items that are one item in several forms: "Soulbound lantern" and its
--- augmented, dyed, ornamented, uncharged and broken versions. Picking the
--- base item in the Load tab's Item equipped covers them all. Listed offline
--- in item-variant-data.lua, as no item config param links them; items added
--- to the game since it was made aren't listed.
+-- augmented, dyed, ornamented, uncharged and broken versions. Listed in
+-- item-variant-data.lua, as no param in the items' configs links a variant
+-- to its base; items added to the game since it was made aren't listed.
 
 local FAMILIES = require("GameData/Catalogues/item-variant-data")
 
@@ -56,13 +55,9 @@ end
 --- Whether picking an item covers one worn: it's the same item, or the one
 --- picked is a base and the one worn is in its family.
 ---@param pickedID integer
----@param wornID integer?
+---@param wornID integer? nil for nothing worn, which nothing covers.
 ---@return boolean
 function itemVariants.Covers(pickedID, wornID)
-    if wornID == nil then
-        return false
-    end
-
     if pickedID == wornID then
         return true
     end

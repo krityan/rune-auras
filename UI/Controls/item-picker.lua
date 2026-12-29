@@ -33,13 +33,13 @@ local ITEM_GAP = uiConstants.ITEM_GAP
 ---@type table<integer, PickerItems> Slot to its items as listed, made once: every edit in the Load tab rebuilds the picker.
 local listedBySlot = {}
 
--- What a base item's label adds, as it covers its variants.
+-- The note a base item's label ends with.
 local VARIANTS_NOTE = "any variant"
 
---- An item's label as listed: a base item's notes that it covers its
---- variants, and loses what set it apart from items of the same name if
---- none is left beside it ("Fractured Staff of Armadyl (new)" was beside
---- its used state, which it now stands for).
+--- An item's label as listed. A base item's label notes that it covers its
+--- variants, and drops what set it apart from same-named items when none of
+--- them is listed beside it: "Fractured Staff of Armadyl (new)" stands for
+--- its used state too, which isn't listed.
 ---@param item NamedItem
 ---@param nameCounts table<string, integer> How many items listed have each name.
 ---@return string
@@ -87,7 +87,7 @@ end
 
 --- Typeahead entries for a slot's items, by name. They're new tables each
 --- time, as the combo box changes its entries.
----@param labels string[] The slot's labels (see slotLabels).
+---@param labels string[] The slot's labels (see slotItems).
 ---@return table[] entries Entry ids are places in the slot's items.
 local function itemEntries(labels)
     local entries = {}
