@@ -16,7 +16,7 @@ local abilityCatalogue = {}
 ---@field id string? Source id, "cooldown_<struct name>"; FALLBACK entries have none.
 ---@field legacyID string? FALLBACK only: the id auras saved before the catalogue used.
 ---@field label string
----@field structName string? Its struct's name (COMBATV2_ABILITY_ATTACK_BARGE, or a spell's MAGIC_<SPELL>); FALLBACK entries have none.
+---@field structName string? Its struct's name (COMBATV2_ABILITY_ATTACK_FLURRY, or a spell's MAGIC_<SPELL>); FALLBACK entries have none.
 ---@field var string Cooldown var base (COMBATV2_COOLDOWN_<name>, without _START/_END).
 ---@field icon integer? Sprite id: the greater one while that's unlocked.
 ---@field baseIcon integer? The base icon, kept once a greater unlock has been applied.
@@ -147,7 +147,8 @@ local REPLACED_BY = {
 -- Greater versions unlocked from codices in Elite Dungeon 2, by ability name,
 -- with their unlock flag and COMBAT_ABILITY_ICON_MUTATED_<ABILITY> sprite.
 local ED_GREATERS = {
-    ATTACK_BARGE = { unlockVar = "DUNGEON_REWARD_SHOP_BARGE_OVERRIDE_UNLOCK", icon = 840 },
+    -- Barge's struct still has its old name, Charge.
+    ATTACK_CHARGE = { unlockVar = "DUNGEON_REWARD_SHOP_BARGE_OVERRIDE_UNLOCK", icon = 840 },
     ATTACK_FLURRY = { unlockVar = "DUNGEON_REWARD_SHOP_FLURRY_OVERRIDE_UNLOCK", icon = 841 },
     STRENGTH_FURY = { unlockVar = "DUNGEON_REWARD_SHOP_FURY_OVERRIDE_UNLOCK", icon = 842 },
 }
